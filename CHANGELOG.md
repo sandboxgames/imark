@@ -2,7 +2,7 @@
 
 **English** | [简体中文](CHANGELOG.zh-CN.md)
 
-## Unreleased
+## 0.4.0 (2026-12-31)
 - **Light and dark on their own.** The sun / moon button in the editor header (or *iMark: Switch Between Light and Dark*) switches at once and no longer depends on the VS Code theme. `imark.theme.mode` now has `system` (follow the operating system, the new default), `light`, `dark` and `auto` (follow VS Code, the previous behaviour). If your editor looks lighter or darker after the update, pick your choice in the header.
 - **Outline.** A sidebar on the right lists the headings of the note, marks the section you are reading, jumps on click, filters, collapses and can be resized. Close it with its button, the header button or `Cmd/Ctrl+Shift+O` (`imark.outline.visible`, `imark.outline.width`). In a narrow editor it floats above the text.
 - **Diagrams at a sensible size.** Mermaid diagrams keep their natural size and are reduced only when they are too tall or too wide (`imark.diagram.size`: `small`, `medium`, `large`, `full`). They use the colours of the current theme with matching text sizes, can be zoomed one by one, and stay visible below the source while you edit it. Drawing them again no longer makes the page jump.
