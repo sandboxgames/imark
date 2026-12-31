@@ -3,6 +3,7 @@
 import * as vscode from 'vscode';
 import * as crypto from 'node:crypto';
 import { DEFAULT_THEME, type LibraryTheme, type ThemeManager } from './themeManager';
+import { isZh as zh, t } from './l10n';
 import { dirSize, screenshotUrl, type Catalog, type CatalogEntry } from './themeCatalog';
 import type { GalleryState, GalleryTheme, GalleryToHost, HostToGallery } from '../shared/galleryProtocol';
 
@@ -10,9 +11,6 @@ export interface GalleryDeps {
   /** Run the existing "Import Obsidian theme…" flow. */
   importThemes(): Promise<unknown>;
 }
-
-const zh = () => vscode.env.language.toLowerCase().startsWith('zh');
-const t = (en: string, cn: string) => (zh() ? cn : en);
 
 function formatBytes(n: number): string {
   if (n < 1024) return `${n} B`;
@@ -323,7 +321,7 @@ export class ThemeGallery implements vscode.Disposable {
 <link rel="stylesheet" href="${res('media', 'css', 'gallery.css')}">
 </head>
 <body>
-<div id="app" aria-live="polite"></div>
+<div id="app"></div>
 <script nonce="${nonce}" src="${res('dist', 'gallery', 'main.js')}"></script>
 </body>
 </html>`;

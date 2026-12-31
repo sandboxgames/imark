@@ -6,8 +6,10 @@ import { languages } from '@codemirror/language-data';
 import { obsidianHighlightStyle } from '../editor/highlightStyle';
 import { renderMarkdown, type RenderContext } from './markdownIt';
 import { extractBlock, extractHeadingSection } from '../editor/widgets';
-import { mountMermaid, renderMermaid } from './mermaid';
-import { openDiagramPreview } from '../ui/diagramModal';
+import { t } from '../i18n';
+import { escapeHtml } from '../ui/dom';
+import { openImagePreview } from '../ui/previewModal';
+import { createDiagram } from './diagram';
 import { fitTable } from './tableFit';
 
 const langCache = new Map<string, Promise<LanguageDescription | null>>();
@@ -64,20 +66,19 @@ export function hydrateRendered(container: HTMLElement, ctx: RenderContext, read
     const pre = code.parentElement;
     if (!pre || pre.dataset.mermaid) return;
     pre.dataset.mermaid = '1';
-    const source = code.textContent ?? '';
-    const diagram = document.createElement('div');
-    diagram.className = 'mermaid';
-    diagram.setAttribute('aria-label', 'Mermaid diagram — click to enlarge');
-    pre.replaceWith(diagram);
-    void mountMermaid(diagram, source);
-    diagram.addEventListener('click', (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      if (diagram.classList.contains('mermaid-error')) return;
-      void renderMermaid(source).then((r) => {
-        if (r.svg) openDiagramPreview(r.svg, 'Mermaid diagram');
-      });
-    });
+    pre.replaceWith(createDiagram(code.textContent ?? '').el);
+  });
+  // Images open enlarged on a click, unless they are links.
+  container.querySelectorAll<HTMLImageElement>('img').forEach((img) => {
+    if (img.dataset.wired || img.closest('a')) return;
+    img.dataset.wired = '1';
+    const wire = () => {
+      if (img.naturalWidth < 160 || img.naturalHeight < 80) return;
+      img.classList.add('imark-zoomable');
+      img.addEventListener('click', () => openImagePreview(img.src, img.alt));
+    };
+    if (img.complete) wire();
+    else img.addEventListener('load', wire, { once: true });
   });
   // Tables: break out of the readable line width when they are too wide for it.
   container.querySelectorAll<HTMLElement>('.table-wrapper').forEach((wrapper) => {
@@ -85,7 +86,7 @@ export function hydrateRendered(container: HTMLElement, ctx: RenderContext, read
     wrapper.dataset.fit = '1';
     const table = wrapper.querySelector<HTMLElement>('table');
     const host = wrapper.parentElement;
-    if (table && host) fitTable(host, wrapper, table);
+    if (table && host) fitTable(host, table);
   });
   // Code blocks
   container.querySelectorAll<HTMLElement>('pre > code[data-lang]').forEach((code) => {
@@ -99,8 +100,8 @@ export function hydrateRendered(container: HTMLElement, ctx: RenderContext, read
       e.preventDefault();
       const code = btn.parentElement?.querySelector('code');
       navigator.clipboard?.writeText(code?.textContent ?? '').then(() => {
-        btn.textContent = 'Copied!';
-        setTimeout(() => (btn.textContent = 'Copy'), 1200);
+        btn.textContent = t('block.copied');
+        setTimeout(() => (btn.textContent = t('block.copy')), 1200);
       });
     });
   });
@@ -116,7 +117,7 @@ export function hydrateRendered(container: HTMLElement, ctx: RenderContext, read
       if (!sizer || embed.classList.contains('is-unresolved')) return;
       readFile(target).then((text) => {
         if (text == null) {
-          sizer.innerHTML = `<p class="embed-unresolved">${target}</p>`;
+          sizer.innerHTML = `<p class="embed-unresolved">${escapeHtml(target)}</p>`;
           return;
         }
         let body = text;

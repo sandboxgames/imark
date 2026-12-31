@@ -33,6 +33,38 @@
     height: 100% !important;
     visibility: visible !important;
   }
+  /* The note and the outline side by side. */
+  body:not(.imark-guard-off) .workspace {
+    flex-direction: row !important;
+    position: relative !important;
+    padding: 0 !important;
+    gap: 0 !important;
+  }
+  body:not(.imark-guard-off) .workspace > .workspace-split {
+    margin: 0 !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    transform: none !important;
+  }
+  body:not(.imark-guard-off) .workspace > .workspace-split.mod-root {
+    width: auto !important;
+    flex: 1 1 0 !important;
+  }
+  body:not(.imark-guard-off) .workspace > .workspace-split.mod-right-split {
+    position: relative !important;
+    flex: 0 0 var(--imark-outline-width, 260px) !important;
+    width: var(--imark-outline-width, 260px) !important;
+    max-width: calc(100% - 40px) !important;
+    opacity: 1 !important;
+  }
+  body:not(.imark-guard-off) .workspace > .workspace-split.mod-right-split.is-collapsed {
+    display: none !important;
+  }
+  body:not(.imark-guard-off) .workspace.imark-outline-overlay > .workspace-split.mod-right-split {
+    position: absolute !important;
+    z-index: 40 !important;
+    inset: 0 0 0 auto !important;
+  }
   body:not(.imark-guard-off) .workspace-leaf-content {
     display: flex !important;
     flex-direction: column !important;
@@ -45,6 +77,117 @@
     min-height: 0 !important;
     position: relative !important;
     overflow: hidden !important;
+  }
+
+  /* ---- Header and outline: themes made for Obsidian's window hide, float or shrink them ------ */
+  body:not(.imark-guard-off) .workspace-leaf-content > .view-header {
+    display: grid !important;
+    position: relative !important;
+    flex: 0 0 auto !important;
+    width: auto !important;
+    margin: 0 !important;
+    transform: none !important;
+    visibility: visible !important;
+    opacity: 1 !important;
+  }
+  body:not(.imark-guard-off) .view-header .view-actions {
+    display: flex !important;
+    position: static !important;
+    visibility: visible !important;
+    opacity: 1 !important;
+    width: auto !important;
+    transform: none !important;
+  }
+  body:not(.imark-guard-off) .imark-outline .workspace-leaf-content > .view-content {
+    overflow-x: hidden !important;
+    overflow-y: auto !important;
+  }
+  body:not(.imark-guard-off) .imark-outline .nav-header {
+    display: flex !important;
+    position: static !important;
+    flex: 0 0 auto !important;
+    height: auto !important;
+    min-height: 36px !important;
+    margin: 0 !important;
+    padding: 0 var(--size-4-2) 0 var(--size-4-4) !important;
+    visibility: visible !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+  body:not(.imark-guard-off) .imark-outline .nav-buttons-container {
+    display: flex !important;
+    position: static !important;
+    width: auto !important;
+    margin: 0 !important;
+    visibility: visible !important;
+    opacity: 1 !important;
+  }
+  body:not(.imark-guard-off) .imark-outline .tree-item-self {
+    display: flex !important;
+    position: relative !important;
+    width: auto !important;
+    height: auto !important;
+    pointer-events: auto !important;
+    visibility: visible !important;
+  }
+  body:not(.imark-guard-off) .imark-outline .tree-item:not(.is-collapsed) > .tree-item-children {
+    display: block !important;
+    height: auto !important;
+    max-height: none !important;
+  }
+  body:not(.imark-guard-off) .imark-outline .tree-item-inner {
+    white-space: normal !important;
+  }
+  .imark-folded {
+    display: none !important;
+  }
+
+  /* ---- Text settings of the user ------------------------------------------------------------- */
+  body.imark-font-size-override {
+    --font-text-size: var(--imark-font-size-override) !important;
+  }
+  body.imark-font-family-override {
+    --font-text-override: var(--imark-font-family-override) !important;
+    --font-text: var(--imark-font-family-override), var(--font-text-theme) !important;
+  }
+  body.imark-font-family-override .markdown-source-view.mod-cm6 :is(.cm-scroller, .cm-content),
+  body.imark-font-family-override .markdown-preview-view {
+    font-family: var(--font-text) !important;
+  }
+  body.imark-line-height-override {
+    --line-height-normal: var(--imark-line-height-override) !important;
+  }
+  body.imark-line-height-override .markdown-source-view.mod-cm6 :is(.cm-scroller, .cm-content),
+  body.imark-line-height-override .markdown-source-view.mod-cm6 .cm-line:not(.HyperMD-header, .HyperMD-codeblock),
+  body.imark-line-height-override .markdown-preview-view,
+  body.imark-line-height-override .markdown-rendered :is(p, li) {
+    line-height: var(--imark-line-height-override) !important;
+  }
+  body.imark-line-width-override {
+    --file-line-width: var(--imark-line-width-override) !important;
+    --line-width: var(--imark-line-width-override) !important;
+    --max-width: 100% !important;
+  }
+  body.imark-line-width-override .markdown-source-view.mod-cm6.is-readable-line-width .cm-sizer,
+  body.imark-line-width-override .markdown-preview-view.is-readable-line-width > .markdown-preview-sizer {
+    max-width: var(--imark-line-width-override) !important;
+  }
+
+  /* ---- Diagrams: their size is a setting ------------------------------------------------------- */
+  body:not(.imark-guard-off) .imark-diagram > .mermaid {
+    max-width: none !important;
+    max-height: none !important;
+    margin: 0 !important;
+    transform: none !important;
+  }
+  body:not(.imark-guard-off) .imark-diagram > .mermaid > svg {
+    width: calc(var(--imark-diagram-fit) * var(--imark-diagram-zoom, 1)) !important;
+    height: auto !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    max-height: none !important;
+    transform: none !important;
+    zoom: 1 !important;
   }
 
   /* ---- Editor (CodeMirror) ------------------------------------------------------------- */
@@ -92,6 +235,55 @@
     white-space: normal !important;
   }
 
+  /* Lists: the hanging indentation needs markers and indents of a known width. */
+  body:not(.imark-guard-off) .markdown-source-view.mod-cm6.is-live-preview .HyperMD-list-line {
+    position: relative !important;
+  }
+  body:not(.imark-guard-off) .markdown-source-view.mod-cm6.is-live-preview .cm-hmd-list-indent {
+    display: inline-block !important;
+    position: static !important;
+    width: auto !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+  body:not(.imark-guard-off) .markdown-source-view.mod-cm6.is-live-preview .cm-indent {
+    display: inline-block !important;
+    position: static !important;
+    width: var(--list-indent) !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+  body:not(.imark-guard-off) .markdown-source-view.mod-cm6.is-live-preview .mod-hanging > .cm-indent {
+    width: 0 !important;
+  }
+  body:not(.imark-guard-off) .markdown-source-view.mod-cm6.is-live-preview :is(.cm-hmd-list-indent, .cm-indent)::before,
+  body:not(.imark-guard-off) .markdown-source-view.mod-cm6.is-live-preview :is(.cm-hmd-list-indent, .cm-indent)::after {
+    display: none !important;
+  }
+  body:not(.imark-guard-off) .markdown-source-view.mod-cm6.is-live-preview .cm-formatting-list-ol {
+    display: inline-block !important;
+    width: auto !important;
+    min-width: var(--list-indent) !important;
+    margin: 0 !important;
+    padding-inline: 0 0.4em !important;
+    text-align: end !important;
+  }
+  /* A tag is one pill, although `#` and name are separate elements. */
+  body:not(.imark-guard-off) .markdown-source-view.mod-cm6 .cm-hashtag-begin {
+    margin-inline-end: 0 !important;
+    padding-inline-end: 0 !important;
+    border-inline-end-width: 0 !important;
+    border-start-end-radius: 0 !important;
+    border-end-end-radius: 0 !important;
+  }
+  body:not(.imark-guard-off) .markdown-source-view.mod-cm6 .cm-hashtag-end {
+    margin-inline-start: 0 !important;
+    padding-inline-start: 0 !important;
+    border-inline-start-width: 0 !important;
+    border-start-start-radius: 0 !important;
+    border-end-start-radius: 0 !important;
+  }
+
   /* ---- Reading view ------------------------------------------------------------------------ */
   body:not(.imark-guard-off) .markdown-reading-view {
     height: 100% !important;
@@ -105,6 +297,15 @@
     opacity: 1 !important;
     -webkit-user-select: text !important;
     user-select: text !important;
+  }
+
+  /* Formulas in running text: frames meant for formula blocks would cover the lines around them. */
+  body:not(.imark-guard-off) :is(.markdown-rendered, .cm-s-obsidian) .math-inline {
+    display: inline !important;
+    margin-block: 0 !important;
+    padding-block: 0 !important;
+    border-width: 0 !important;
+    overflow: visible !important;
   }
 
   /* ---- Tables: width model ----------------------------------------------------------------- */
@@ -129,6 +330,24 @@
   body:not(.imark-guard-off) .markdown-preview-view.imark-table-natural table {
     width: max-content !important;
     max-width: none !important;
+  }
+  /* Zero-width images CodeMirror puts around widgets; rules for all images break the line there. */
+  body:not(.imark-guard-off) .cm-editor img.cm-widgetBuffer {
+    display: inline !important;
+    float: none !important;
+    width: 0 !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    height: 1em !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: none !important;
+    box-shadow: none !important;
+  }
+  /* The bundled Monokai theme moves tables to make up for a margin only Obsidian has. */
+  body:not(.imark-guard-off) {
+    --monokai-editor-block-offset: 0px !important;
   }
   body:not(.imark-guard-off) .cm-s-obsidian .cm-table-widget .table-editor {
     position: relative !important;
@@ -214,6 +433,14 @@
     z-index: 1001 !important;
   }
 
+  body:not(.imark-guard-off) .document-search-container {
+    display: flex !important;
+    position: static !important;
+    height: auto !important;
+    visibility: visible !important;
+    opacity: 1 !important;
+  }
+
   /* ---- Theme notice (always readable: it must work when the theme is broken) ----------------- */
   .imark-theme-notice {
     all: initial;
@@ -279,7 +506,7 @@
   }
   body.imark-repair-width .markdown-source-view.mod-cm6.is-readable-line-width .cm-sizer,
   body.imark-repair-width .markdown-preview-view.is-readable-line-width .markdown-preview-sizer {
-    max-width: 700px !important;
+    max-width: var(--imark-line-width-override, 700px) !important;
   }
   body.imark-repair-width .markdown-source-view.mod-cm6:not(.is-readable-line-width) .cm-sizer,
   body.imark-repair-width .markdown-preview-view:not(.is-readable-line-width) .markdown-preview-sizer {
@@ -289,7 +516,7 @@
   body.imark-repair-font .markdown-source-view.mod-cm6 .markdown-rendered :is(p, li, td, th),
   body.imark-repair-font .markdown-preview-view :is(.markdown-preview-sizer, p, li, td, th) {
     font-size: var(--imark-font-size-override, 16px) !important;
-    line-height: 1.5 !important;
+    line-height: var(--imark-line-height-override, 1.6) !important;
   }
   body.imark-repair-font .markdown-source-view.mod-cm6 .cm-line.HyperMD-header-1,
   body.imark-repair-font .markdown-preview-view h1 { font-size: 1.8em !important; line-height: 1.3 !important; }

@@ -3,9 +3,12 @@
 import * as vscode from 'vscode';
 import * as path from 'node:path';
 import * as crypto from 'node:crypto';
-import type { DocumentInfo, EditorConfig, EditorMode, HostMessage, InitMessage, ResourceRoot, TextChange, WebviewMessage } from '../shared/protocol';
+import type { DiagramSize, DocumentInfo, EditorConfig, EditorMode, HostMessage, InitMessage, ResourceRoot, TextChange, ThemeMode, WebviewMessage } from '../shared/protocol';
 import { applyChanges, normalizeEol } from '../shared/protocol';
 import { MD_EXT, parseTarget } from '../shared/linkResolve';
+import { DIAGRAM_SIZES, WEBVIEW_SETTINGS, checkSetting, clampSetting, type SettingKey } from '../shared/settings';
+import { isZh, t } from './l10n';
+import { updateSetting } from './settings';
 import type { ThemeManager } from './themeManager';
 import type { FileIndex } from './fileIndex';
 import { saveAttachment } from './attachments';
@@ -24,6 +27,9 @@ interface Session {
   disposables: vscode.Disposable[];
 }
 
+/** Configuration sections that end up in `EditorConfig`. */
+const CONFIG_SECTIONS = ['imark.editor', 'imark.outline', 'imark.diagram', 'imark.attachments', 'editor.tabSize', 'editor.insertSpaces'];
+
 /** Convert an offset in LF-normalised text to a VS Code Position. */
 function positionAt(text: string, offset: number): vscode.Position {
   let line = 0;
@@ -37,12 +43,25 @@ function positionAt(text: string, offset: number): vscode.Position {
   return new vscode.Position(line, offset - lastBreak - 1);
 }
 
+/** Set the light/dark class before the first paint, so opening a note does not flash. */
+function earlyColorMode(mode: ThemeMode): string {
+  const dark =
+    mode === 'system'
+      ? `matchMedia('(prefers-color-scheme: dark)').matches`
+      : mode === 'auto'
+        ? `/\\bvscode-(dark|high-contrast(?!-light))\\b/.test(document.body.className)`
+        : String(mode === 'dark');
+  return `document.body.classList.add(${dark} ? 'theme-dark' : 'theme-light')`;
+}
+
 export class IMarkEditorProvider implements vscode.CustomTextEditorProvider {
   private sessions = new Set<Session>();
   private active: Session | null = null;
   private readonly statusMode: vscode.StatusBarItem;
   private readonly statusStats: vscode.StatusBarItem;
   private readonly activeEmitter = new vscode.EventEmitter<Session | null>();
+  /** Targets of heading links whose note is still being opened, by document URI. */
+  private readonly pendingReveals = new Map<string, string>();
 
   constructor(
     private readonly context: vscode.ExtensionContext,
@@ -50,17 +69,17 @@ export class IMarkEditorProvider implements vscode.CustomTextEditorProvider {
     private readonly files: FileIndex,
   ) {
     this.statusMode = vscode.window.createStatusBarItem('imark.mode', vscode.StatusBarAlignment.Right, 101);
-    this.statusMode.name = 'iMark mode';
+    this.statusMode.name = t('iMark mode', 'iMark 模式');
     this.statusMode.command = 'imark.toggleReadingView';
     this.statusStats = vscode.window.createStatusBarItem('imark.stats', vscode.StatusBarAlignment.Right, 100);
-    this.statusStats.name = 'iMark word count';
+    this.statusStats.name = t('iMark word count', 'iMark 字数统计');
     context.subscriptions.push(
       this.statusMode,
       this.statusStats,
       themes.onDidChange(() => this.broadcastTheme()),
       files.onDidChange(() => this.broadcastFiles()),
       vscode.workspace.onDidChangeConfiguration((e) => {
-        if (e.affectsConfiguration('imark.editor') || e.affectsConfiguration('imark.attachments') || e.affectsConfiguration('editor.tabSize') || e.affectsConfiguration('editor.insertSpaces')) {
+        if (CONFIG_SECTIONS.some((section) => e.affectsConfiguration(section))) {
           for (const s of this.sessions) this.post(s, { type: 'config', config: this.configFor(s.document) });
         }
       }),
@@ -91,7 +110,7 @@ export class IMarkEditorProvider implements vscode.CustomTextEditorProvider {
       enableScripts: true,
       localResourceRoots: this.resourceRoots(document.uri, resolved),
     };
-    panel.webview.html = this.html(panel.webview);
+    panel.webview.html = this.html(panel.webview, resolved);
 
     session.disposables.push(
       panel.webview.onDidReceiveMessage((m: WebviewMessage) => this.onMessage(session, m)),
@@ -122,9 +141,13 @@ export class IMarkEditorProvider implements vscode.CustomTextEditorProvider {
       this.statusStats.hide();
       return;
     }
-    const labels: Record<EditorMode, string> = { live: '$(book) Live Preview', source: '$(code) Source', reading: '$(open-preview) Reading' };
+    const labels: Record<EditorMode, string> = {
+      live: `$(book) ${t('Live Preview', '实时预览')}`,
+      source: `$(code) ${t('Source', '源码')}`,
+      reading: `$(open-preview) ${t('Reading', '阅读')}`,
+    };
     this.statusMode.text = labels[s.mode];
-    this.statusMode.tooltip = 'iMark: click to toggle reading view';
+    this.statusMode.tooltip = t('iMark: click to toggle reading view', 'iMark：点击切换阅读视图');
     this.statusMode.show();
     this.statusStats.show();
   }
@@ -209,8 +232,8 @@ export class IMarkEditorProvider implements vscode.CustomTextEditorProvider {
         break;
       case 'stats':
         if (this.active === session) {
-          this.statusStats.text = `${msg.words} words, ${msg.characters} characters`;
-          this.statusStats.tooltip = 'iMark word count';
+          this.statusStats.text = t(`${msg.words} words, ${msg.characters} characters`, `${msg.words} 个词，${msg.characters} 个字符`);
+          this.statusStats.tooltip = this.statusStats.name;
         }
         break;
       case 'notify':
@@ -222,7 +245,10 @@ export class IMarkEditorProvider implements vscode.CustomTextEditorProvider {
         if (msg.command === 'openSource') await vscode.commands.executeCommand('imark.openSource', session.document.uri);
         else if (msg.command === 'selectTheme') await vscode.commands.executeCommand('imark.selectTheme');
         else if (msg.command === 'manageThemes') await vscode.commands.executeCommand('imark.manageThemes');
-        else if (msg.command === 'toggleReadableLineWidth') await vscode.commands.executeCommand('imark.toggleReadableLineWidth');
+        else if (msg.command === 'openSettings') await vscode.commands.executeCommand('workbench.action.openSettings', `@ext:${this.context.extension.id}`);
+        break;
+      case 'setSetting':
+        await this.saveSetting(session, msg.key, msg.value);
         break;
       case 'themeIssue':
         if (msg.action === 'ignore') {
@@ -257,6 +283,24 @@ export class IMarkEditorProvider implements vscode.CustomTextEditorProvider {
       theme: this.themes.toThemeInfo(panel.webview, this.context.extensionUri, resolved),
     };
     this.post(session, init);
+    const key = document.uri.toString();
+    const reveal = this.pendingReveals.get(key);
+    if (reveal !== undefined) {
+      this.pendingReveals.delete(key);
+      this.post(session, { type: 'reveal', target: reveal });
+    }
+  }
+
+  /** Store a setting changed in the editor's own UI. */
+  private async saveSetting(session: Session, name: string, raw: unknown) {
+    const value = checkSetting(name, raw);
+    if (value === undefined) return;
+    if (name === 'themeMode') {
+      await this.themes.setMode(value as ThemeMode);
+      return;
+    }
+    const { section, key } = WEBVIEW_SETTINGS[name as SettingKey];
+    await updateSetting(section, key, value, session.document.uri);
   }
 
   private docInfo(document: vscode.TextDocument): DocumentInfo {
@@ -277,22 +321,32 @@ export class IMarkEditorProvider implements vscode.CustomTextEditorProvider {
     const cfg = this.editorConfig(document.uri);
     const editor = vscode.workspace.getConfiguration('editor', { uri: document.uri, languageId: 'markdown' });
     const attachments = vscode.workspace.getConfiguration('imark.attachments', document.uri);
+    const outline = vscode.workspace.getConfiguration('imark.outline', document.uri);
+    const diagramSize = vscode.workspace.getConfiguration('imark.diagram', document.uri).get<DiagramSize>('size', 'medium');
     const platform: EditorConfig['platform'] = process.platform === 'darwin' ? 'mac' : process.platform === 'win32' ? 'win' : 'linux';
     return {
+      locale: vscode.env.language,
       mode: cfg.get<EditorMode>('defaultMode', 'live'),
       readableLineWidth: cfg.get<boolean>('readableLineWidth', true),
+      lineWidth: clampSetting('lineWidth', cfg.get('lineWidth'), 0),
       showInlineTitle: cfg.get<boolean>('showInlineTitle', true),
       showHeader: cfg.get<boolean>('showHeader', true),
-      fontSize: cfg.get<number>('fontSize', 0),
+      fontSize: clampSetting('fontSize', cfg.get('fontSize'), 0),
+      fontFamily: String(cfg.get<string>('fontFamily', '') ?? '').trim(),
+      lineHeight: clampSetting('lineHeight', cfg.get('lineHeight'), 0),
       lineNumbers: cfg.get<boolean>('lineNumbers', false),
       spellcheck: cfg.get<boolean>('spellcheck', false),
       autoPairMarkdown: cfg.get<boolean>('autoPairMarkdown', true),
+      convertPastedHtml: cfg.get<boolean>('convertPastedHtml', true),
       smartClickLinks: cfg.get<boolean>('smartClickLinks', true),
       wideTables: cfg.get<boolean>('wideTables', false),
       tableLayout: cfg.get<'fit' | 'natural'>('tableLayout', 'fit'),
       tabSize: editor.get<number>('tabSize', 4),
       insertSpaces: editor.get<boolean>('insertSpaces', true),
       attachmentLinkStyle: attachments.get<'markdown' | 'wikilink'>('linkStyle', 'markdown'),
+      outlineVisible: outline.get<boolean>('visible', true),
+      outlineWidth: clampSetting('outlineWidth', outline.get('width'), 260),
+      diagramSize: DIAGRAM_SIZES.includes(diagramSize) ? diagramSize : 'medium',
       platform,
     };
   }
@@ -353,9 +407,15 @@ export class IMarkEditorProvider implements vscode.CustomTextEditorProvider {
       return;
     }
     let target: vscode.Uri;
+    let fragment = '';
     if (/^file:/i.test(trimmed)) target = vscode.Uri.parse(trimmed);
     else {
-      let p = trimmed.split('#')[0];
+      let p = trimmed;
+      const hash = trimmed.indexOf('#');
+      if (hash >= 0) {
+        p = trimmed.slice(0, hash);
+        fragment = trimmed.slice(hash + 1);
+      }
       try {
         p = decodeURI(p);
       } catch {
@@ -363,7 +423,7 @@ export class IMarkEditorProvider implements vscode.CustomTextEditorProvider {
       }
       target = vscode.Uri.file(path.isAbsolute(p) ? p : path.resolve(path.dirname(session.document.uri.fsPath), p));
     }
-    await this.openFile(target);
+    await this.openFile(target, fragment);
   }
 
   private async openWikilink(session: Session, raw: string) {
@@ -375,15 +435,30 @@ export class IMarkEditorProvider implements vscode.CustomTextEditorProvider {
       await vscode.workspace.fs.createDirectory(vscode.Uri.file(path.dirname(uri.fsPath)));
       await vscode.workspace.fs.writeFile(uri, new Uint8Array());
     }
-    await this.openFile(uri);
+    await this.openFile(uri, target.block !== null ? `^${target.block}` : (target.heading ?? ''));
   }
 
-  private async openFile(uri: vscode.Uri) {
+  /** Open a file; notes open in iMark and scroll to `reveal` (a heading or `^block`). */
+  private async openFile(uri: vscode.Uri, reveal = '') {
+    const key = uri.toString();
     try {
-      if (MD_EXT.test(uri.fsPath)) await vscode.commands.executeCommand('vscode.openWith', uri, VIEW_TYPE);
-      else await vscode.commands.executeCommand('vscode.open', uri);
+      if (!MD_EXT.test(uri.fsPath)) {
+        await vscode.commands.executeCommand('vscode.open', uri);
+        return;
+      }
+      if (reveal) this.pendingReveals.set(key, reveal);
+      await vscode.commands.executeCommand('vscode.openWith', uri, VIEW_TYPE);
+      if (!reveal || !this.pendingReveals.has(key)) return;
+      // Already open: tell that editor. Otherwise `sendInit` delivers the target.
+      const open = [...this.sessions].filter((s) => s.ready && s.document.uri.toString() === key);
+      const session = open.find((s) => s.panel.active) ?? open[0];
+      if (session) {
+        this.pendingReveals.delete(key);
+        this.post(session, { type: 'reveal', target: reveal });
+      }
     } catch (e) {
-      void vscode.window.showErrorMessage(`iMark: could not open ${uri.fsPath}: ${String(e)}`);
+      this.pendingReveals.delete(key);
+      void vscode.window.showErrorMessage(t(`iMark: could not open ${uri.fsPath}: ${String(e)}`, `iMark：无法打开 ${uri.fsPath}：${String(e)}`));
     }
   }
 
@@ -405,7 +480,9 @@ export class IMarkEditorProvider implements vscode.CustomTextEditorProvider {
     });
   }
 
-  private html(webview: vscode.Webview): string {
+  private html(webview: vscode.Webview, resolved: ReturnType<ThemeManager['resolve']>): string {
+    // The current theme is part of the page, so a note opens in its final look.
+    const theme = this.themes.toThemeInfo(webview, this.context.extensionUri, resolved);
     const nonce = crypto.randomBytes(16).toString('base64');
     const res = (...p: string[]) => webview.asWebviewUri(vscode.Uri.joinPath(this.context.extensionUri, ...p)).toString();
     const csp = [
@@ -419,7 +496,7 @@ export class IMarkEditorProvider implements vscode.CustomTextEditorProvider {
       `frame-src ${webview.cspSource} https:`,
     ].join('; ');
     return `<!DOCTYPE html>
-<html lang="en">
+<html lang="${isZh() ? 'zh-CN' : 'en'}">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -429,8 +506,12 @@ export class IMarkEditorProvider implements vscode.CustomTextEditorProvider {
 <link rel="stylesheet" href="${res('dist', 'webview', 'katex', 'katex.min.css')}">
 <link rel="stylesheet" href="${res('media', 'css', 'obsidian-vars.css')}">
 <link rel="stylesheet" href="${res('media', 'css', 'obsidian-base.css')}">
+<link rel="stylesheet" href="${res('media', 'css', 'imark-ui.css')}">
+${theme.cssUris.map((href) => `<link rel="stylesheet" data-imark-theme="1" href="${href.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}">`).join('\n')}
+<style data-imark-theme="1">${theme.extraCss}</style>
 </head>
 <body class="imark-body">
+<script nonce="${nonce}">${earlyColorMode(theme.mode)}</script>
 <script type="module" nonce="${nonce}" src="${res('dist', 'webview', 'main.js')}"></script>
 </body>
 </html>`;

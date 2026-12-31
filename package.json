@@ -2,7 +2,7 @@
   "name": "imark",
   "displayName": "iMark",
   "description": "%imark.description%",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "publisher": "PORTWAYLABS",
   "license": "MIT",
   "private": true,
@@ -77,10 +77,22 @@
         "icon": "$(code)"
       },
       {
+        "command": "imark.toggleOutline",
+        "title": "%imark.command.toggleOutline.title%",
+        "category": "iMark",
+        "icon": "$(list-tree)"
+      },
+      {
+        "command": "imark.toggleColorMode",
+        "title": "%imark.command.toggleColorMode.title%",
+        "category": "iMark",
+        "icon": "$(color-mode)"
+      },
+      {
         "command": "imark.selectTheme",
         "title": "%imark.command.selectTheme.title%",
         "category": "iMark",
-        "icon": "$(color-mode)"
+        "icon": "$(symbol-color)"
       },
       {
         "command": "imark.reloadTheme",
@@ -137,6 +149,16 @@
           "command": "imark.openInIMark",
           "when": "resourceLangId == markdown && activeCustomEditorId != imark.editor",
           "group": "navigation@1"
+        },
+        {
+          "command": "imark.toggleOutline",
+          "when": "activeCustomEditorId == imark.editor && !config.imark.editor.showHeader",
+          "group": "navigation@3"
+        },
+        {
+          "command": "imark.toggleColorMode",
+          "when": "activeCustomEditorId == imark.editor && !config.imark.editor.showHeader",
+          "group": "navigation@4"
         }
       ],
       "editor/title/context": [
@@ -176,6 +198,10 @@
           "when": "activeCustomEditorId == imark.editor"
         },
         {
+          "command": "imark.toggleOutline",
+          "when": "activeCustomEditorId == imark.editor"
+        },
+        {
           "command": "imark.toggleReadableLineWidth"
         }
       ]
@@ -186,148 +212,269 @@
         "key": "ctrl+e",
         "mac": "cmd+e",
         "when": "activeCustomEditorId == imark.editor && !imark.webviewFocus"
+      },
+      {
+        "command": "imark.toggleOutline",
+        "key": "ctrl+shift+o",
+        "mac": "cmd+shift+o",
+        "when": "activeCustomEditorId == imark.editor"
       }
     ],
-    "configuration": {
-      "title": "%imark.config.title%",
-      "properties": {
-        "imark.theme.name": {
-          "type": "string",
-          "default": "Monokai Syntax",
-          "markdownDescription": "%imark.config.theme.name.description%"
-        },
-        "imark.theme.path": {
-          "type": "string",
-          "default": "",
-          "markdownDescription": "%imark.config.theme.path.description%"
-        },
-        "imark.theme.mode": {
-          "type": "string",
-          "enum": [
-            "auto",
-            "light",
-            "dark"
-          ],
-          "default": "auto",
-          "description": "%imark.config.theme.mode.description%"
-        },
-        "imark.theme.snippets": {
-          "type": "array",
-          "items": {
-            "type": "string"
+    "configuration": [
+      {
+        "title": "%imark.config.group.appearance%",
+        "order": 0,
+        "properties": {
+          "imark.theme.mode": {
+            "order": 0,
+            "type": "string",
+            "enum": [
+              "system",
+              "light",
+              "dark",
+              "auto"
+            ],
+            "enumDescriptions": [
+              "%imark.config.theme.mode.enum.system%",
+              "%imark.config.theme.mode.enum.light%",
+              "%imark.config.theme.mode.enum.dark%",
+              "%imark.config.theme.mode.enum.auto%"
+            ],
+            "default": "system",
+            "markdownDescription": "%imark.config.theme.mode.description%"
           },
-          "default": [],
-          "markdownDescription": "%imark.config.theme.snippets.description%"
-        },
-        "imark.theme.accentColor": {
-          "type": "string",
-          "default": "",
-          "markdownDescription": "%imark.config.theme.accentColor.description%"
-        },
-        "imark.theme.protection": {
-          "type": "string",
-          "enum": [
-            "auto",
-            "guard",
-            "off"
-          ],
-          "enumDescriptions": [
-            "%imark.config.theme.protection.enum.auto%",
-            "%imark.config.theme.protection.enum.guard%",
-            "%imark.config.theme.protection.enum.off%"
-          ],
-          "default": "auto",
-          "markdownDescription": "%imark.config.theme.protection.description%"
-        },
-        "imark.editor.defaultMode": {
-          "type": "string",
-          "enum": [
-            "live",
-            "source",
-            "reading"
-          ],
-          "enumDescriptions": [
-            "%imark.config.editor.defaultMode.enum.live%",
-            "%imark.config.editor.defaultMode.enum.source%",
-            "%imark.config.editor.defaultMode.enum.reading%"
-          ],
-          "default": "live",
-          "description": "%imark.config.editor.defaultMode.description%"
-        },
-        "imark.editor.readableLineWidth": {
-          "type": "boolean",
-          "default": true,
-          "description": "%imark.config.editor.readableLineWidth.description%"
-        },
-        "imark.editor.showInlineTitle": {
-          "type": "boolean",
-          "default": true,
-          "description": "%imark.config.editor.showInlineTitle.description%"
-        },
-        "imark.editor.showHeader": {
-          "type": "boolean",
-          "default": true,
-          "description": "%imark.config.editor.showHeader.description%"
-        },
-        "imark.editor.fontSize": {
-          "type": "number",
-          "default": 0,
-          "description": "%imark.config.editor.fontSize.description%"
-        },
-        "imark.editor.lineNumbers": {
-          "type": "boolean",
-          "default": false,
-          "description": "%imark.config.editor.lineNumbers.description%"
-        },
-        "imark.editor.spellcheck": {
-          "type": "boolean",
-          "default": false,
-          "description": "%imark.config.editor.spellcheck.description%"
-        },
-        "imark.editor.autoPairMarkdown": {
-          "type": "boolean",
-          "default": true,
-          "description": "%imark.config.editor.autoPairMarkdown.description%"
-        },
-        "imark.editor.smartClickLinks": {
-          "type": "boolean",
-          "default": true,
-          "description": "%imark.config.editor.smartClickLinks.description%"
-        },
-        "imark.editor.wideTables": {
-          "type": "boolean",
-          "default": false,
-          "description": "%imark.config.editor.wideTables.description%"
-        },
-        "imark.editor.tableLayout": {
-          "type": "string",
-          "enum": [
-            "fit",
-            "natural"
-          ],
-          "enumDescriptions": [
-            "%imark.config.editor.tableLayout.enum.fit%",
-            "%imark.config.editor.tableLayout.enum.natural%"
-          ],
-          "default": "fit",
-          "description": "%imark.config.editor.tableLayout.description%"
-        },
-        "imark.attachments.folder": {
-          "type": "string",
-          "default": "assets",
-          "description": "%imark.config.attachments.folder.description%"
-        },
-        "imark.attachments.linkStyle": {
-          "type": "string",
-          "enum": [
-            "markdown",
-            "wikilink"
-          ],
-          "default": "markdown",
-          "description": "%imark.config.attachments.linkStyle.description%"
+          "imark.theme.name": {
+            "order": 1,
+            "type": "string",
+            "default": "Monokai Syntax",
+            "markdownDescription": "%imark.config.theme.name.description%"
+          },
+          "imark.theme.accentColor": {
+            "order": 2,
+            "type": "string",
+            "default": "",
+            "markdownDescription": "%imark.config.theme.accentColor.description%"
+          },
+          "imark.theme.snippets": {
+            "order": 3,
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "default": [],
+            "markdownDescription": "%imark.config.theme.snippets.description%"
+          },
+          "imark.theme.path": {
+            "order": 4,
+            "type": "string",
+            "default": "",
+            "markdownDescription": "%imark.config.theme.path.description%"
+          },
+          "imark.theme.protection": {
+            "order": 5,
+            "type": "string",
+            "enum": [
+              "auto",
+              "guard",
+              "off"
+            ],
+            "enumDescriptions": [
+              "%imark.config.theme.protection.enum.auto%",
+              "%imark.config.theme.protection.enum.guard%",
+              "%imark.config.theme.protection.enum.off%"
+            ],
+            "default": "auto",
+            "markdownDescription": "%imark.config.theme.protection.description%"
+          }
+        }
+      },
+      {
+        "title": "%imark.config.group.text%",
+        "order": 1,
+        "properties": {
+          "imark.editor.fontSize": {
+            "order": 0,
+            "type": "number",
+            "default": 0,
+            "minimum": 0,
+            "maximum": 32,
+            "markdownDescription": "%imark.config.editor.fontSize.description%"
+          },
+          "imark.editor.lineHeight": {
+            "order": 1,
+            "type": "number",
+            "default": 0,
+            "minimum": 0,
+            "maximum": 2.6,
+            "markdownDescription": "%imark.config.editor.lineHeight.description%"
+          },
+          "imark.editor.fontFamily": {
+            "order": 2,
+            "type": "string",
+            "default": "",
+            "markdownDescription": "%imark.config.editor.fontFamily.description%"
+          },
+          "imark.editor.readableLineWidth": {
+            "order": 3,
+            "type": "boolean",
+            "default": true,
+            "description": "%imark.config.editor.readableLineWidth.description%"
+          },
+          "imark.editor.lineWidth": {
+            "order": 4,
+            "type": "integer",
+            "default": 0,
+            "minimum": 0,
+            "maximum": 1600,
+            "markdownDescription": "%imark.config.editor.lineWidth.description%"
+          },
+          "imark.editor.showInlineTitle": {
+            "order": 5,
+            "type": "boolean",
+            "default": true,
+            "description": "%imark.config.editor.showInlineTitle.description%"
+          }
+        }
+      },
+      {
+        "title": "%imark.config.group.editor%",
+        "order": 2,
+        "properties": {
+          "imark.editor.defaultMode": {
+            "order": 0,
+            "type": "string",
+            "enum": [
+              "live",
+              "source",
+              "reading"
+            ],
+            "enumDescriptions": [
+              "%imark.config.editor.defaultMode.enum.live%",
+              "%imark.config.editor.defaultMode.enum.source%",
+              "%imark.config.editor.defaultMode.enum.reading%"
+            ],
+            "default": "live",
+            "description": "%imark.config.editor.defaultMode.description%"
+          },
+          "imark.editor.showHeader": {
+            "order": 1,
+            "type": "boolean",
+            "default": true,
+            "description": "%imark.config.editor.showHeader.description%"
+          },
+          "imark.editor.lineNumbers": {
+            "order": 2,
+            "type": "boolean",
+            "default": false,
+            "description": "%imark.config.editor.lineNumbers.description%"
+          },
+          "imark.editor.spellcheck": {
+            "order": 3,
+            "type": "boolean",
+            "default": false,
+            "description": "%imark.config.editor.spellcheck.description%"
+          },
+          "imark.editor.autoPairMarkdown": {
+            "order": 4,
+            "type": "boolean",
+            "default": true,
+            "description": "%imark.config.editor.autoPairMarkdown.description%"
+          },
+          "imark.editor.smartClickLinks": {
+            "order": 5,
+            "type": "boolean",
+            "default": true,
+            "description": "%imark.config.editor.smartClickLinks.description%"
+          },
+          "imark.editor.convertPastedHtml": {
+            "order": 6,
+            "type": "boolean",
+            "default": true,
+            "description": "%imark.config.editor.convertPastedHtml.description%"
+          }
+        }
+      },
+      {
+        "title": "%imark.config.group.outline%",
+        "order": 3,
+        "properties": {
+          "imark.outline.visible": {
+            "order": 0,
+            "type": "boolean",
+            "default": true,
+            "markdownDescription": "%imark.config.outline.visible.description%"
+          },
+          "imark.outline.width": {
+            "order": 1,
+            "type": "integer",
+            "default": 260,
+            "minimum": 180,
+            "maximum": 480,
+            "markdownDescription": "%imark.config.outline.width.description%"
+          }
+        }
+      },
+      {
+        "title": "%imark.config.group.blocks%",
+        "order": 4,
+        "properties": {
+          "imark.diagram.size": {
+            "order": 0,
+            "type": "string",
+            "enum": [
+              "small",
+              "medium",
+              "large",
+              "full"
+            ],
+            "enumDescriptions": [
+              "%imark.config.diagram.size.enum.small%",
+              "%imark.config.diagram.size.enum.medium%",
+              "%imark.config.diagram.size.enum.large%",
+              "%imark.config.diagram.size.enum.full%"
+            ],
+            "default": "medium",
+            "markdownDescription": "%imark.config.diagram.size.description%"
+          },
+          "imark.editor.tableLayout": {
+            "order": 1,
+            "type": "string",
+            "enum": [
+              "fit",
+              "natural"
+            ],
+            "enumDescriptions": [
+              "%imark.config.editor.tableLayout.enum.fit%",
+              "%imark.config.editor.tableLayout.enum.natural%"
+            ],
+            "default": "fit",
+            "description": "%imark.config.editor.tableLayout.description%"
+          },
+          "imark.editor.wideTables": {
+            "order": 2,
+            "type": "boolean",
+            "default": false,
+            "description": "%imark.config.editor.wideTables.description%"
+          },
+          "imark.attachments.folder": {
+            "order": 3,
+            "type": "string",
+            "default": "assets",
+            "description": "%imark.config.attachments.folder.description%"
+          },
+          "imark.attachments.linkStyle": {
+            "order": 4,
+            "type": "string",
+            "enum": [
+              "markdown",
+              "wikilink"
+            ],
+            "default": "markdown",
+            "description": "%imark.config.attachments.linkStyle.description%"
+          }
         }
       }
-    }
+    ]
   },
   "scripts": {
     "build": "node esbuild.mjs",
@@ -342,14 +489,7 @@
     "release:patch": "node scripts/release.mjs patch",
     "release:minor": "node scripts/release.mjs minor",
     "release:major": "node scripts/release.mjs major",
-    "release:dry": "node scripts/release.mjs patch --dry-run",
-    "build:sublime": "node esbuild.mjs --production && node scripts/build-sublime.mjs",
-    "sublime:package": "node scripts/build-sublime.mjs",
-    "sublime:link": "node scripts/build-sublime.mjs --link",
-    "sublime:install": "node scripts/build-sublime.mjs --no-zip --install",
-    "sublime:uninstall": "node scripts/build-sublime.mjs --uninstall",
-    "sublime:dev": "python3 sublime/dev/standalone.py dev/sample.md --open",
-    "test:sublime": "python3 -m unittest discover -s sublime/tests -p \"test_*.py\""
+    "release:dry": "node scripts/release.mjs patch --dry-run"
   },
   "dependencies": {
     "@codemirror/autocomplete": "6.20.3",

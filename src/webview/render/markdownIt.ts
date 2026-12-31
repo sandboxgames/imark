@@ -4,6 +4,7 @@ import MarkdownIt, { type MarkdownIt as MarkdownItInstance, type StateBlock, typ
 import footnote from 'markdown-it-footnote';
 import DOMPurify, { type Config as PurifyConfig } from 'dompurify';
 import katex from 'katex';
+import { t } from '../i18n';
 import { svgIcon } from './icons';
 import { calloutMeta, parseCalloutHeader } from './callouts';
 import { IMAGE_EXT, AUDIO_EXT, VIDEO_EXT, PDF_EXT, MD_EXT, parseTarget, type LinkResolver } from '../links';
@@ -334,15 +335,15 @@ function headingCore(state: StateCore): void {
   }
 }
 
-/** Wrap every top-level block in `<div class="el-…">` like Obsidian's reading view. */
+/** Wrap every top-level block in `<div class="el-…">` like Obsidian's reading view, with its source line. */
 function wrapTopLevelCore(state: StateCore): void {
   const tokens = state.tokens;
   const out: Token[] = [];
   const mk = (content: string) => {
-    const t = new state.Token('html_block', '', 0);
-    t.block = true;
-    t.content = content;
-    return t;
+    const html = new state.Token('html_block', '', 0);
+    html.block = true;
+    html.content = content;
+    return html;
   };
   const elName = (tok: Token) => {
     if (tok.type === 'fence' || tok.type === 'code_block') return 'pre';
@@ -351,14 +352,15 @@ function wrapTopLevelCore(state: StateCore): void {
     if (tok.type === 'frontmatter') return 'div';
     return tok.tag || 'div';
   };
+  const open = (tok: Token) => mk(`<div class="el-${elName(tok)}"${tok.map ? ` data-line="${tok.map[0]}"` : ''}>`);
   for (let i = 0; i < tokens.length; i++) {
     const tok = tokens[i];
     if (tok.level === 0 && tok.nesting === 1) {
-      out.push(mk(`<div class="el-${elName(tok)}">`), tok);
+      out.push(open(tok), tok);
     } else if (tok.level === 0 && tok.nesting === -1) {
       out.push(tok, mk('</div>'));
     } else if (tok.level === 0 && tok.nesting === 0 && tok.block && tok.type !== 'html_block' && tok.type !== 'obsidian_comment_block') {
-      out.push(mk(`<div class="el-${elName(tok)}">`), tok, mk('</div>'));
+      out.push(open(tok), tok, mk('</div>'));
     } else {
       out.push(tok);
     }
@@ -420,7 +422,7 @@ function mediaHtml(ctx: RenderContext, raw: string, block: boolean): string {
     `<div class="markdown-embed-content"><div class="markdown-preview-view markdown-rendered"><div class="markdown-preview-sizer markdown-preview-section">` +
     (resolved ? '' : `<p class="embed-unresolved">${escapeHtml(name)}</p>`) +
     `</div></div></div>` +
-    `<div class="markdown-embed-link" aria-label="Open link">${svgIcon('link')}</div></div>`
+    `<div class="markdown-embed-link" aria-label="${escapeHtml(t('block.openLink'))}">${svgIcon('link')}</div></div>`
   );
 }
 
@@ -465,7 +467,7 @@ function createMarkdownIt(): MarkdownItInstance {
           }</div></div>`,
       )
       .join('');
-    return `<div class="metadata-container" tabindex="-1"><div class="metadata-properties-heading"><div class="metadata-properties-title">Properties</div></div><div class="metadata-content"><div class="metadata-properties">${body}</div></div></div>\n`;
+    return `<div class="metadata-container" tabindex="-1"><div class="metadata-properties-heading"><div class="metadata-properties-title">${escapeHtml(t('block.properties'))}</div></div><div class="metadata-content"><div class="metadata-properties">${body}</div></div></div>\n`;
   };
   r.wikilink = (tokens, idx, _o, env) => {
     const ctx = env as unknown as RenderContext;
@@ -523,9 +525,9 @@ function createMarkdownIt(): MarkdownItInstance {
     const info = tok.info.trim();
     const lang = info.split(/\s+/)[0] ?? '';
     const cls = lang ? ` class="language-${escapeHtml(lang)}"` : '';
-    return `<pre${cls} tabindex="0"><code${cls} data-lang="${escapeHtml(lang)}">${escapeHtml(tok.content)}</code><button class="copy-code-button">Copy</button></pre>\n`;
+    return `<pre${cls} tabindex="0"><code${cls} data-lang="${escapeHtml(lang)}">${escapeHtml(tok.content)}</code><button class="copy-code-button">${escapeHtml(t('block.copy'))}</button></pre>\n`;
   };
-  r.code_block = (tokens, idx) => `<pre tabindex="0"><code>${escapeHtml(tokens[idx].content)}</code><button class="copy-code-button">Copy</button></pre>\n`;
+  r.code_block = (tokens, idx) => `<pre tabindex="0"><code>${escapeHtml(tokens[idx].content)}</code><button class="copy-code-button">${escapeHtml(t('block.copy'))}</button></pre>\n`;
 
   for (const tag of ['td', 'th'] as const) {
     r[`${tag}_open`] = (tokens, idx, options, _env, self) => self.renderToken(tokens, idx, options) + '<div class="table-cell-wrapper">';

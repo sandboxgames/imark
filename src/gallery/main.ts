@@ -22,7 +22,8 @@ const STR = {
     installed: 'Installed',
     community: 'Community',
     search: 'Search themes or authors',
-    all: 'All modes',
+    modes: 'Color modes',
+    all: 'All',
     dark: 'Dark',
     light: 'Light',
     refresh: 'Refresh list',
@@ -50,6 +51,7 @@ const STR = {
     retry: 'Retry',
     empty: 'No themes match.',
     noShot: 'No preview',
+    sample: ['Heading', 'Some text with a ', 'link'],
     count: (n: number) => `${n} theme${n === 1 ? '' : 's'}`,
     library: (size: string) => `Library ${size}`,
     source: 'Themes come from the official Obsidian community list (obsidianmd/obsidian-releases) and are downloaded from their GitHub repositories.',
@@ -60,7 +62,8 @@ const STR = {
     installed: '已安装',
     community: '社区主题',
     search: '搜索主题或作者',
-    all: '全部模式',
+    modes: '颜色模式',
+    all: '全部',
     dark: '深色',
     light: '浅色',
     refresh: '刷新列表',
@@ -88,6 +91,7 @@ const STR = {
     retry: '重试',
     empty: '没有匹配的主题。',
     noShot: '无预览图',
+    sample: ['标题', '一段正文和一个', '链接'],
     count: (n: number) => `${n} 个主题`,
     library: (size: string) => `主题库 ${size}`,
     source: '主题来自 Obsidian 官方社区主题列表（obsidianmd/obsidian-releases），从各主题的 GitHub 仓库下载。',
@@ -115,8 +119,9 @@ function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, 
   return el;
 }
 
-function button(label: string, cls: string, onClick: () => void, opts: { disabled?: boolean; aria?: string } = {}) {
-  const b = h('button', { type: 'button', class: cls }, label);
+/** `key` names the button, so that it gets the focus back after the page has been drawn again. */
+function button(label: string, cls: string, key: string, onClick: () => void, opts: { disabled?: boolean; aria?: string } = {}) {
+  const b = h('button', { type: 'button', class: cls, 'data-key': key }, label);
   if (opts.disabled) b.disabled = true;
   if (opts.aria) b.setAttribute('aria-label', opts.aria);
   b.addEventListener('click', onClick);
@@ -152,7 +157,7 @@ function renderHeader(): HTMLElement {
   const st = s();
   const installedCount = state?.themes.filter((x) => x.installed).length ?? 0;
   const tab = (id: Tab, label: string, count: number) => {
-    const b = button(`${label} (${count})`, 'tab' + (ui.tab === id ? ' is-active' : ''), () => {
+    const b = button(`${label} (${count})`, 'tab' + (ui.tab === id ? ' is-active' : ''), `tab ${id}`, () => {
       ui.tab = id;
       limit = PAGE;
       saveUi();
@@ -164,62 +169,71 @@ function renderHeader(): HTMLElement {
   };
   const tabs = h('div', { class: 'tabs', role: 'tablist' }, tab('installed', st.installed, installedCount), tab('community', st.community, state?.catalog.count ?? 0));
 
-  const search = h('input', { type: 'search', class: 'search', placeholder: st.search, 'aria-label': st.search, value: ui.query });
+  const search = h('input', { type: 'search', class: 'search', 'data-key': 'search', placeholder: st.search, 'aria-label': st.search, value: ui.query });
   search.addEventListener('input', () => {
     ui.query = search.value;
     limit = PAGE;
     saveUi();
     renderGrid();
   });
-  const mode = h('select', { class: 'select', 'aria-label': st.all });
-  for (const [v, label] of [
-    ['all', st.all],
-    ['dark', st.dark],
-    ['light', st.light],
-  ] as const) {
-    const o = h('option', { value: v }, label);
-    if (ui.mode === v) o.selected = true;
-    mode.append(o);
+  const modes = h('div', { class: 'segmented', role: 'group', 'aria-label': st.modes });
+  for (const value of ['all', 'light', 'dark'] as const) {
+    const b = button(st[value], 'segment', `mode ${value}`, () => {
+      ui.mode = value;
+      limit = PAGE;
+      saveUi();
+      for (const other of modes.children) other.setAttribute('aria-pressed', String(other === b));
+      renderGrid();
+    });
+    b.setAttribute('aria-pressed', String(ui.mode === value));
+    modes.append(b);
   }
-  mode.addEventListener('change', () => {
-    ui.mode = mode.value as ModeFilter;
-    limit = PAGE;
-    saveUi();
-    renderGrid();
-  });
+  return h('header', { class: 'header' }, h('div', { class: 'row' }, h('h1', {}, `iMark · ${st.title}`), tabs), h('div', { class: 'row' }, search, modes));
+}
 
+/** What the list is, and what can be done with all of it. */
+function renderBar(): HTMLElement | null {
+  if (!state) return null;
+  const st = s();
+  const action = (label: string, type: 'checkUpdates' | 'import' | 'cleanup' | 'openFolder' | 'refresh', disabled = false) => button(label, 'quiet', type, () => post({ type }), { disabled });
   const actions = h('div', { class: 'actions' });
   if (ui.tab === 'installed') {
     actions.append(
-      button(state?.checkingUpdates ? st.checking : st.checkUpdates, 'secondary', () => post({ type: 'checkUpdates' }), { disabled: !!state?.checkingUpdates }),
-      button(st.import, 'secondary', () => post({ type: 'import' })),
-      button(st.cleanup, 'secondary', () => post({ type: 'cleanup' })),
-      button(st.openFolder, 'secondary', () => post({ type: 'openFolder' })),
+      action(state.checkingUpdates ? st.checking : st.checkUpdates, 'checkUpdates', state.checkingUpdates),
+      action(st.import, 'import'),
+      action(st.cleanup, 'cleanup'),
+      action(st.openFolder, 'openFolder'),
     );
-  } else {
-    actions.append(button(st.refresh, 'secondary', () => post({ type: 'refresh' }), { disabled: !!state?.catalog.loading }));
-  }
-  return h('header', { class: 'header' }, h('div', { class: 'row' }, h('h1', {}, `iMark · ${st.title}`), tabs), h('div', { class: 'row toolbar' }, search, mode, actions));
+  } else actions.append(action(state.catalog.error ? st.retry : st.refresh, 'refresh', state.catalog.loading));
+  return h('div', { class: 'bar' }, renderStatus(state), actions);
 }
 
-function renderStatus(): HTMLElement | null {
-  if (!state) return null;
+function renderStatus({ catalog, libraryBytes, libraryDir }: GalleryState): HTMLElement {
   const st = s();
-  if (ui.tab === 'installed') return h('p', { class: 'status' }, st.library(formatBytes(state.libraryBytes)), ' · ', h('code', {}, state.libraryDir));
-  if (state.catalog.loading && !state.catalog.count) return h('p', { class: 'status' }, h('span', { class: 'spinner', 'aria-hidden': 'true' }), st.loading);
-  if (state.catalog.error) {
-    return h(
-      'p',
-      { class: 'status is-error', role: 'alert' },
-      `${st.loadFailed}: ${state.catalog.error}${state.catalog.count ? ` (${st.cached})` : ''} `,
-      button(st.retry, 'link', () => post({ type: 'refresh' })),
-    );
-  }
+  if (ui.tab === 'installed') return h('p', { class: 'status is-path', title: libraryDir }, `${st.library(formatBytes(libraryBytes))} · `, h('span', { class: 'path' }, h('bdi', {}, libraryDir)));
+  if (catalog.loading && !catalog.count) return h('p', { class: 'status', role: 'status' }, h('span', { class: 'spinner', 'aria-hidden': 'true' }), st.loading);
+  if (catalog.error) return h('p', { class: 'status is-error', role: 'alert' }, `${st.loadFailed}: ${catalog.error}${catalog.count ? ` (${st.cached})` : ''}`);
   return h('p', { class: 'status' }, st.source);
 }
 
 function badge(text: string, cls = '') {
   return h('span', { class: `badge ${cls}` }, text);
+}
+
+/** Themes that come with iMark have no screenshot: a short note is drawn in their colours (see gallery.css). */
+const SAMPLES: Record<string, string> = { vscode: 'is-vscode', obsidian: 'is-obsidian', 'Monokai Syntax': 'is-monokai' };
+
+function sample(cls: string): HTMLElement {
+  const [heading, text, link] = s().sample;
+  const note = (mode: string) =>
+    h(
+      'div',
+      { class: `note ${mode}` },
+      h('strong', {}, heading),
+      h('span', {}, text, h('u', {}, link)),
+      h('code', {}, h('span', { class: 'keyword' }, 'const'), ' a = ', h('span', { class: 'string' }, "'b'"), ';'),
+    );
+  return h('div', { class: `sample ${cls}`, 'aria-hidden': 'true' }, note('is-light'), note('is-dark'));
 }
 
 function card(th: GalleryTheme): HTMLElement {
@@ -233,13 +247,11 @@ function card(th: GalleryTheme): HTMLElement {
       shot.append(h('span', { class: 'placeholder' }, st.noShot));
     });
     shot.append(img);
-  } else {
-    shot.append(h('span', { class: 'placeholder initial' }, th.name.slice(0, 1).toUpperCase()));
-  }
+  } else if (th.id && Object.hasOwn(SAMPLES, th.id)) shot.append(sample(SAMPLES[th.id]));
+  else shot.append(h('span', { class: 'placeholder initial', 'aria-hidden': 'true' }, th.name.slice(0, 1).toUpperCase()));
 
   const badges = h('div', { class: 'badges' });
-  if (th.current) badges.append(badge(st.current, 'is-current'));
-  else if (th.inUse) badges.append(badge(st.inUse));
+  if (th.inUse && !th.current) badges.append(badge(st.inUse));
   if (th.origin === 'bundled' || th.origin === 'special') badges.append(badge(st.builtIn));
   if (th.origin === 'external') badges.append(badge(st.external));
   for (const m of th.modes) badges.append(badge(m === 'dark' ? st.dark : st.light, 'is-mode'));
@@ -250,12 +262,12 @@ function card(th: GalleryTheme): HTMLElement {
   if (busy) {
     actions.append(h('span', { class: 'busy' }, h('span', { class: 'spinner', 'aria-hidden': 'true' }), st[busy as 'installing' | 'updating' | 'removing'] ?? busy));
   } else {
-    if (!th.installed) actions.append(button(st.install, 'primary', () => post({ type: 'install', name: th.name }), { aria: `${st.install} ${th.name}` }));
-    else if (th.current) actions.append(button(`✓ ${st.current}`, 'primary', () => undefined, { disabled: true }));
-    else if (th.id) actions.append(button(st.use, 'primary', () => post({ type: 'use', id: th.id! }), { aria: `${st.use} ${th.name}` }));
-    if (th.update) actions.append(button(`${st.update} ${th.update}`, 'secondary', () => post({ type: 'update', name: th.name })));
-    if (th.installed && th.origin === 'library' && th.id) actions.append(button(st.remove, 'secondary danger', () => post({ type: 'remove', id: th.id! }), { aria: `${st.remove} ${th.name}` }));
-    if (th.repo) actions.append(button(st.github, 'link', () => post({ type: 'openUrl', url: `https://github.com/${th.repo}` }), { aria: `${th.name} on GitHub` }));
+    if (!th.installed) actions.append(button(st.install, 'primary', `install ${th.name}`, () => post({ type: 'install', name: th.name }), { aria: `${st.install} ${th.name}` }));
+    else if (th.current) actions.append(h('span', { class: 'current' }, `✓ ${st.current}`));
+    else if (th.id) actions.append(button(st.use, 'primary', `use ${th.name}`, () => post({ type: 'use', id: th.id! }), { aria: `${st.use} ${th.name}` }));
+    if (th.update) actions.append(button(`${st.update} ${th.update}`, 'secondary', `update ${th.name}`, () => post({ type: 'update', name: th.name })));
+    if (th.installed && th.origin === 'library' && th.id) actions.append(button(st.remove, 'quiet danger', `remove ${th.name}`, () => post({ type: 'remove', id: th.id! }), { aria: `${st.remove} ${th.name}` }));
+    if (th.repo) actions.append(button(st.github, 'link', `github ${th.name}`, () => post({ type: 'openUrl', url: `https://github.com/${th.repo}` }), { aria: `${th.name} on GitHub` }));
   }
 
   return h(
@@ -276,14 +288,14 @@ function renderGrid() {
   observer?.disconnect();
   gridEl.replaceChildren();
   if (!list.length) {
-    if (state && !(ui.tab === 'community' && state.catalog.loading)) gridEl.append(h('p', { class: 'empty' }, st.empty));
+    if (state && (ui.tab === 'installed' || state.catalog.count)) gridEl.append(h('p', { class: 'empty', role: 'status' }, st.empty));
     return;
   }
   const grid = h('div', { class: 'grid' });
   for (const th of list.slice(0, limit)) grid.append(card(th));
-  gridEl.append(h('p', { class: 'count' }, st.count(list.length)), grid);
+  gridEl.append(h('p', { class: 'count', role: 'status' }, st.count(list.length)), grid);
   if (list.length > limit) {
-    const more = button(st.more, 'secondary more', () => {
+    const more = button(st.more, 'secondary more', 'more', () => {
       limit += PAGE;
       renderGrid();
     });
@@ -300,14 +312,14 @@ function renderGrid() {
 
 function render() {
   const scroll = document.scrollingElement?.scrollTop ?? 0;
-  const focusedSearch = document.activeElement?.classList.contains('search');
+  const focused = (document.activeElement as HTMLElement | null)?.dataset.key;
   gridEl = h('main', { class: 'content' });
-  app.replaceChildren(renderHeader(), renderStatus() ?? '', gridEl);
+  app.replaceChildren(renderHeader(), renderBar() ?? '', gridEl);
   renderGrid();
-  if (focusedSearch) {
-    const input = app.querySelector<HTMLInputElement>('.search');
-    input?.focus();
-    input?.setSelectionRange(input.value.length, input.value.length);
+  if (focused) {
+    const el = [...app.querySelectorAll<HTMLElement>('[data-key]')].find((x) => x.dataset.key === focused);
+    el?.focus({ preventScroll: true });
+    if (el instanceof HTMLInputElement) el.setSelectionRange(el.value.length, el.value.length);
   }
   if (document.scrollingElement) document.scrollingElement.scrollTop = scroll;
 }

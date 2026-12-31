@@ -1,6 +1,5 @@
 // Naming of pasted / dropped attachments. Pure helpers (no Node / VS Code
-// imports) so they can be unit tested; mirrored in the Sublime Text package
-// (sublime/iMark/imark_lib/sync.py) — keep both in sync.
+// imports) so they can be unit tested.
 
 /**
  * Clipboard-style names that carry no information: "image", "image1",

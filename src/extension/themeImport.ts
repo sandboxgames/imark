@@ -166,9 +166,9 @@ export function sanitizeId(id: string): string {
 }
 
 /** Map Obsidian's base theme setting to iMark's mode. */
-export function appearanceMode(theme: string | undefined): 'auto' | 'light' | 'dark' | null {
+export function appearanceMode(theme: string | undefined): 'system' | 'light' | 'dark' | null {
   if (theme === 'obsidian') return 'dark';
   if (theme === 'moonstone') return 'light';
-  if (theme === 'system') return 'auto';
+  if (theme === 'system') return 'system';
   return null;
 }

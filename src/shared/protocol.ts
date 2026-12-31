@@ -2,7 +2,14 @@
 // Keep this file free of imports so both bundles can include it.
 
 export type EditorMode = 'live' | 'source' | 'reading';
-export type ThemeMode = 'auto' | 'light' | 'dark';
+/**
+ * Light / dark preference (`imark.theme.mode`), independent of VS Code's colour theme:
+ * `system` follows the operating system, `light` / `dark` are fixed. Only `auto`
+ * follows VS Code.
+ */
+export type ThemeMode = 'system' | 'light' | 'dark' | 'auto';
+/** Default display size of Mermaid diagrams (`imark.diagram.size`). */
+export type DiagramSize = 'small' | 'medium' | 'large' | 'full';
 export type Platform = 'mac' | 'win' | 'linux';
 export type LinkStyle = 'markdown' | 'wikilink';
 export type TableLayout = 'fit' | 'natural';
@@ -17,20 +24,34 @@ export interface TextChange {
 }
 
 export interface EditorConfig {
+  /** UI language of VS Code (`en`, `zh-cn`, ...). */
+  locale: string;
   mode: EditorMode;
   readableLineWidth: boolean;
+  /** Width of the text column in px when `readableLineWidth` is on; 0 = theme default. */
+  lineWidth: number;
   showInlineTitle: boolean;
   showHeader: boolean;
+  /** 0 = theme default. */
   fontSize: number;
+  /** CSS font-family list for the note text; empty = theme default. */
+  fontFamily: string;
+  /** 0 = theme default. */
+  lineHeight: number;
   lineNumbers: boolean;
   spellcheck: boolean;
   autoPairMarkdown: boolean;
   smartClickLinks: boolean;
+  /** Convert pasted rich text to Markdown. */
+  convertPastedHtml: boolean;
   wideTables: boolean;
   tableLayout: TableLayout;
   tabSize: number;
   insertSpaces: boolean;
   attachmentLinkStyle: LinkStyle;
+  outlineVisible: boolean;
+  outlineWidth: number;
+  diagramSize: DiagramSize;
   platform: Platform;
 }
 
@@ -49,6 +70,8 @@ export interface ThemeInfo {
   protection?: ThemeProtection;
   /** Do not show the theme-problem notice for this theme (the user silenced it). */
   quietIssues?: boolean;
+  /** Raised by "Reload theme": load the stylesheets again even if their URLs are unchanged. */
+  revision?: number;
 }
 
 /** A root folder the webview may load resources from. */
@@ -120,6 +143,22 @@ export interface ToggleSourceMessage {
   type: 'toggleSource';
 }
 
+/** Switch between light and dark (the webview knows which one is showing). */
+export interface ToggleColorModeMessage {
+  type: 'toggleColorMode';
+}
+
+export interface ToggleOutlineMessage {
+  type: 'toggleOutline';
+}
+
+/** Scroll to a heading or block, e.g. after following `[[Note#Heading]]`. */
+export interface RevealMessage {
+  type: 'reveal';
+  /** Heading text (or `Parent#Child`), or `^block-id`. */
+  target: string;
+}
+
 export interface FileIndexMessage {
   type: 'fileIndex';
   files: FileEntry[];
@@ -158,6 +197,9 @@ export type HostMessage =
   | SetModeMessage
   | ToggleReadingMessage
   | ToggleSourceMessage
+  | ToggleColorModeMessage
+  | ToggleOutlineMessage
+  | RevealMessage
   | FileIndexMessage
   | FileContentMessage
   | AttachmentSavedMessage
@@ -226,7 +268,14 @@ export interface NotifyMessage {
 
 export interface RunCommandMessage {
   type: 'command';
-  command: 'openSource' | 'selectTheme' | 'manageThemes' | 'toggleReadableLineWidth';
+  command: 'openSource' | 'selectTheme' | 'manageThemes' | 'openSettings';
+}
+
+/** Store a setting changed in the editor UI (see settings.ts for keys and limits). */
+export interface SetSettingMessage {
+  type: 'setSetting';
+  key: string;
+  value: string | number | boolean;
 }
 
 /** Result of the runtime theme health check (see render/themeHealth.ts). */
@@ -257,6 +306,7 @@ export type WebviewMessage =
   | StatsMessage
   | NotifyMessage
   | RunCommandMessage
+  | SetSettingMessage
   | ThemeIssueMessage
   | WebviewFocusMessage;
 

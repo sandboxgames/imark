@@ -8,8 +8,11 @@ import { renderInline, renderMarkdown, renderMath, sanitize, type RenderContext 
 import { calloutMeta, type CalloutHeader } from '../render/callouts';
 import { svgIconElement } from '../render/icons';
 import { hydrateRendered } from '../render/hydrate';
-import { mermaidThemeKey, mountMermaid, renderMermaid } from '../render/mermaid';
-import { openDiagramPreview } from '../ui/diagramModal';
+import { createDiagram, expectedHeight, type Diagram } from '../render/diagram';
+import { mermaidThemeKey } from '../render/mermaid';
+import { t } from '../i18n';
+import { escapeHtml, h, iconButton } from '../ui/dom';
+import { openImagePreview } from '../ui/previewModal';
 import { fitTable, type TableFitHandle } from '../render/tableFit';
 import { TableController } from './tableEditor';
 import { parseTable, type TableModel } from './tableModel';
@@ -36,7 +39,8 @@ function placeCursorAt(view: EditorView, dom: HTMLElement, offset = 0): void {
 function editBlockButton(view: EditorView, target: () => HTMLElement, offset = 0): HTMLElement {
   const btn = document.createElement('div');
   btn.className = 'edit-block-button';
-  btn.setAttribute('aria-label', 'Edit this block');
+  btn.setAttribute('aria-label', t('block.edit'));
+  btn.title = t('block.edit');
   btn.appendChild(svgIconElement('code'));
   btn.addEventListener('mousedown', (e) => {
     e.preventDefault();
@@ -116,6 +120,13 @@ export class ImageWidget extends WidgetType {
         wrap.appendChild(label);
       });
       media = img;
+      const zoom = iconButton({ icon: 'maximize', label: t('block.zoomImage'), cls: 'imark-image-zoom', onClick: () => openImagePreview(img.src, this.alt) });
+      zoom.el.addEventListener('mousedown', (e) => e.stopPropagation());
+      img.addEventListener('load', () => {
+        // Icons and badges in running text need no zoom button.
+        if (img.naturalWidth >= 160 && img.naturalHeight >= 80) wrap.appendChild(zoom.el);
+        view.requestMeasure();
+      });
     }
     wrap.appendChild(media);
     wrap.addEventListener('mousedown', (e) => {
@@ -166,7 +177,8 @@ export class EmbedWidget extends WidgetType {
     content.appendChild(preview);
     const link = document.createElement('div');
     link.className = 'markdown-embed-link';
-    link.setAttribute('aria-label', 'Open link');
+    link.setAttribute('aria-label', t('block.openLink'));
+    link.title = t('block.openLink');
     link.appendChild(svgIconElement('link'));
     link.addEventListener('mousedown', (e) => {
       e.preventDefault();
@@ -175,12 +187,12 @@ export class EmbedWidget extends WidgetType {
     });
     wrap.append(title, content, link);
     if (!resolved) {
-      sizer.innerHTML = `<p class="embed-unresolved">${target.path}</p>`;
+      sizer.innerHTML = `<p class="embed-unresolved">${escapeHtml(target.path)}</p>`;
     } else {
       sizer.textContent = '…';
       ctx.readFile(target.path).then((text) => {
         if (text == null) {
-          sizer.innerHTML = `<p class="embed-unresolved">${target.path}</p>`;
+          sizer.innerHTML = `<p class="embed-unresolved">${escapeHtml(target.path)}</p>`;
           return;
         }
         let body = text;
@@ -244,33 +256,35 @@ export function extractBlock(text: string, id: string): string {
 // ---- Math -----------------------------------------------------------------------
 
 export class MathWidget extends WidgetType {
+  /** `editing`: a block shown below its source while the cursor is in it. */
   constructor(
     readonly tex: string,
     readonly display: boolean,
     readonly block: boolean,
+    readonly editing = false,
   ) {
     super();
   }
   eq(other: MathWidget): boolean {
-    return other.tex === this.tex && other.display === this.display && other.block === this.block;
+    return other.tex === this.tex && other.display === this.display && other.block === this.block && other.editing === this.editing;
   }
   toDOM(view: EditorView): HTMLElement {
     const el: HTMLElement = document.createElement(this.block ? 'div' : 'span');
-    el.className = this.block ? 'cm-embed-block math-block-widget' : 'cm-math math math-inline is-loaded';
+    el.className = this.block ? `cm-embed-block math-block-widget${this.editing ? ' imark-edit-preview' : ''}` : 'cm-math math math-inline is-loaded';
     el.setAttribute('contenteditable', 'false');
     if (this.block) {
       const inner = document.createElement('div');
       inner.className = 'math math-block is-loaded';
       inner.innerHTML = sanitize(renderMath(this.tex, true));
       el.appendChild(inner);
-      el.appendChild(editBlockButton(view, () => el));
+      if (!this.editing) el.appendChild(editBlockButton(view, () => el));
     } else {
       el.innerHTML = sanitize(renderMath(this.tex, this.display));
     }
     el.addEventListener('mousedown', (e) => {
       if (e.button !== 0) return;
       e.preventDefault();
-      placeCursorAt(view, el, this.block ? 0 : 1);
+      if (!this.editing) placeCursorAt(view, el, this.block ? 0 : 1);
     });
     return el;
   }
@@ -303,15 +317,19 @@ export class HrWidget extends WidgetType {
 // ---- Task checkbox ----------------------------------------------------------------
 
 export class CheckboxWidget extends WidgetType {
-  constructor(readonly mark: string) {
+  /** `bullet`: the widget replaces the list marker too and takes its place. */
+  constructor(
+    readonly mark: string,
+    readonly bullet = false,
+  ) {
     super();
   }
   eq(other: CheckboxWidget): boolean {
-    return other.mark === this.mark;
+    return other.mark === this.mark && other.bullet === this.bullet;
   }
   toDOM(view: EditorView): HTMLElement {
     const label = document.createElement('label');
-    label.className = 'task-list-label';
+    label.className = `task-list-label${this.bullet ? ' imark-task-marker' : ''}`;
     label.setAttribute('contenteditable', 'false');
     const input = document.createElement('input');
     input.type = 'checkbox';
@@ -323,10 +341,10 @@ export class CheckboxWidget extends WidgetType {
       e.preventDefault();
       const pos = view.posAtDOM(label);
       if (pos < 0) return;
-      const text = view.state.doc.sliceString(pos, pos + 3);
-      if (!/^\[.\]$/.test(text)) return;
-      const next = text[1] === ' ' ? 'x' : ' ';
-      view.dispatch({ changes: { from: pos + 1, to: pos + 2, insert: next } });
+      const m = /^(?:[-*+]\s+)?\[(?=.\])/.exec(view.state.sliceDoc(pos, view.state.doc.lineAt(pos).to));
+      if (!m) return;
+      const at = pos + m[0].length;
+      view.dispatch({ changes: { from: at, to: at + 1, insert: view.state.sliceDoc(at, at + 1) === ' ' ? 'x' : ' ' } });
     });
     label.appendChild(input);
     return label;
@@ -338,20 +356,27 @@ export class CheckboxWidget extends WidgetType {
 
 // ---- List indentation guides --------------------------------------------------------
 
+/**
+ * Replaces the indentation of a list line. The guides are positioned against the whole
+ * line, so they also run along its wrapped part. `hanging` lines (text of an item below
+ * its first line) are already indented by their padding.
+ */
 export class IndentWidget extends WidgetType {
-  constructor(readonly levels: number) {
+  constructor(
+    readonly levels: number,
+    readonly hanging = false,
+  ) {
     super();
   }
   eq(other: IndentWidget): boolean {
-    return other.levels === this.levels;
+    return other.levels === this.levels && other.hanging === this.hanging;
   }
   toDOM(): HTMLElement {
-    const span = document.createElement('span');
-    span.className = `cm-hmd-list-indent cm-hmd-list-indent-${this.levels}`;
+    const span = h('span', `cm-hmd-list-indent cm-hmd-list-indent-${this.levels}${this.hanging ? ' mod-hanging' : ''}`);
     for (let i = 0; i < this.levels; i++) {
-      const g = document.createElement('span');
-      g.className = 'cm-indent';
-      span.appendChild(g);
+      const guide = h('span', 'imark-indent-guide');
+      guide.style.setProperty('--imark-level', String(i));
+      span.appendChild(h('span', 'cm-indent', guide));
     }
     return span;
   }
@@ -376,14 +401,15 @@ export class FlairWidget extends WidgetType {
     const el = document.createElement('span');
     el.className = 'code-block-flair';
     el.setAttribute('contenteditable', 'false');
-    el.setAttribute('aria-label', 'Copy');
+    el.setAttribute('aria-label', t('block.copy'));
+    el.title = t('block.copy');
     el.textContent = this.lang;
     el.addEventListener('mousedown', (e) => {
       e.preventDefault();
       e.stopPropagation();
       navigator.clipboard?.writeText(this.code()).then(() => {
         const old = el.textContent;
-        el.textContent = 'Copied';
+        el.textContent = t('block.copied');
         setTimeout(() => (el.textContent = old), 1200);
       });
     });
@@ -407,7 +433,7 @@ export interface TableInfo {
   source: string;
 }
 
-interface TableDom extends HTMLElement {
+export interface TableDom extends HTMLElement {
   imarkTable?: TableController;
   imarkFit?: TableFitHandle;
 }
@@ -454,7 +480,7 @@ export class TableWidget extends WidgetType {
       });
       wrap.imarkTable = controller;
       wrap.appendChild(controller.root);
-      wrap.imarkFit = fitTable(wrap, controller.root, controller.table);
+      wrap.imarkFit = fitTable(wrap, controller.table);
     } else {
       const editor = document.createElement('div');
       editor.className = 'table-editor is-readonly';
@@ -490,7 +516,7 @@ export class TableWidget extends WidgetType {
         e.preventDefault();
         placeCursorAt(view, wrap, 1);
       });
-      wrap.imarkFit = fitTable(wrap, editor, table);
+      wrap.imarkFit = fitTable(wrap, table);
     }
     wrap.appendChild(editBlockButton(view, () => wrap, 1));
     return wrap;
@@ -570,9 +596,9 @@ export class CalloutWidget extends WidgetType {
     wrap.appendChild(editBlockButton(view, () => wrap));
     wrap.addEventListener('mousedown', (e) => {
       if (e.button !== 0) return;
-      const t = e.target as HTMLElement;
-      if (t.closest('a, input, button, .callout-title, .edit-block-button')) return;
-      if (t.closest('.callout-content') && window.getSelection()?.toString()) return;
+      const target = e.target as HTMLElement;
+      if (target.closest('a, input, button, .callout-title, .edit-block-button, .imark-diagram')) return;
+      if (target.closest('.callout-content') && window.getSelection()?.toString()) return;
       e.preventDefault();
       placeCursorAt(view, wrap);
     });
@@ -585,49 +611,54 @@ export class CalloutWidget extends WidgetType {
 
 // ---- Mermaid diagrams ----------------------------------------------------------------
 
+interface DiagramDom extends HTMLElement {
+  imarkDiagram?: Diagram;
+  imarkThemeKey?: string;
+}
+
 export class MermaidWidget extends WidgetType {
+  /** `editing`: shown below the source while the cursor is in it, and updated as you type. */
   constructor(
     readonly code: string,
+    readonly editing = false,
     readonly themeKey = mermaidThemeKey(),
   ) {
     super();
   }
   eq(other: MermaidWidget): boolean {
-    return other.code === this.code && other.themeKey === this.themeKey;
+    return other.code === this.code && other.themeKey === this.themeKey && other.editing === this.editing;
   }
   toDOM(view: EditorView): HTMLElement {
-    const wrap = document.createElement('div');
-    wrap.className = 'cm-embed-block cm-lang-mermaid markdown-rendered cm-preview-code-block';
+    const wrap: DiagramDom = h('div', `cm-embed-block cm-lang-mermaid markdown-rendered${this.editing ? ' imark-edit-preview' : ''}`);
     wrap.setAttribute('contenteditable', 'false');
-    const diagram = document.createElement('div');
-    diagram.className = 'mermaid';
-    diagram.setAttribute('aria-label', 'Mermaid diagram — click to enlarge');
-    wrap.appendChild(diagram);
-    wrap.appendChild(editBlockButton(view, () => wrap, 0));
-    void mountMermaid(diagram, this.code);
-    diagram.addEventListener('mousedown', (e) => {
+    const edit = () => {
+      const line = view.state.doc.lineAt(view.posAtDOM(wrap));
+      view.dispatch({ selection: { anchor: Math.min(line.to + 1, view.state.doc.length) } });
+      view.focus();
+    };
+    wrap.imarkDiagram = createDiagram(this.code, { onEdit: this.editing ? undefined : edit, onResize: () => view.requestMeasure() });
+    wrap.imarkThemeKey = this.themeKey;
+    wrap.appendChild(wrap.imarkDiagram.el);
+    wrap.addEventListener('mousedown', (e) => {
       if (e.button !== 0) return;
+      const target = e.target as Element;
+      if (target.closest('.imark-diagram-tools')) return;
       e.preventDefault();
-      e.stopPropagation();
-    });
-    diagram.addEventListener('click', (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      if (diagram.classList.contains('mermaid-error')) {
-        placeCursorAt(view, wrap, 0);
-        return;
-      }
-      void renderMermaid(this.code).then((r) => {
-        if (r.svg) openDiagramPreview(r.svg, 'Mermaid diagram');
-      });
+      if (!this.editing && !target.closest('svg')) edit();
     });
     return wrap;
   }
-  ignoreEvent(e: Event): boolean {
-    return e.type !== 'mousedown' && e.type !== 'click';
+  updateDOM(dom: HTMLElement): boolean {
+    const d = dom as DiagramDom;
+    if (!this.editing || !d.imarkDiagram || d.imarkThemeKey !== this.themeKey || !d.classList.contains('imark-edit-preview')) return false;
+    d.imarkDiagram.update(this.code, 250);
+    return true;
+  }
+  ignoreEvent(): boolean {
+    return true;
   }
   get estimatedHeight(): number {
-    return 200;
+    return expectedHeight(this.code) + 32;
   }
 }
 

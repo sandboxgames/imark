@@ -14,6 +14,8 @@ import type { EditorView } from '@codemirror/view';
 import { redo, undo } from '@codemirror/commands';
 import { renderInline, type RenderContext } from '../render/markdownIt';
 import { svgIconElement } from '../render/icons';
+import { t } from '../i18n';
+import { openMenu, shortcutLabel as key, type MenuEntry, type MenuHandle } from '../ui/menu';
 import {
   cellText,
   cellToPlain,
@@ -58,8 +60,6 @@ interface CellRef {
 /** Clipboard type used to paste exact cell grids between iMark tables. */
 const CELLS_MIME = 'application/x-imark-table-cells';
 
-type MenuEntry = { icon: string; label: string; action: () => void; disabled?: boolean; shortcut?: string } | 'sep';
-
 export class TableController {
   readonly root: HTMLElement;
   readonly wrapper: HTMLElement;
@@ -75,11 +75,8 @@ export class TableController {
   private readonly clip: HTMLTextAreaElement;
   private readonly rowHandle: HTMLElement;
   private readonly colHandle: HTMLElement;
-  private menu: HTMLElement | null = null;
+  private menu: MenuHandle | null = null;
   private disposed = false;
-  private readonly onDocMouseDown = (e: MouseEvent) => {
-    if (this.menu && !this.menu.contains(e.target as Node)) this.closeMenu();
-  };
   private readonly onDocMouseUp = () => this.endDrag();
 
   constructor(private readonly opts: TableControllerOptions) {
@@ -100,16 +97,16 @@ export class TableController {
     this.wrapper.append(this.table, this.clip);
     this.root.appendChild(this.wrapper);
 
-    const colBtn = this.button('table-col-btn', 'plus', 'Add column', () => {
+    const colBtn = this.button('table-col-btn', 'plus', t('table.addColumn'), () => {
       this.apply(insertColumn(this.model, this.model.header.length));
       this.focusCell({ r: -1, c: this.model.header.length - 1 });
     });
-    const rowBtn = this.button('table-row-btn', 'plus', 'Add row', () => {
+    const rowBtn = this.button('table-row-btn', 'plus', t('table.addRow'), () => {
       this.apply(insertRow(this.model, this.model.rows.length));
       this.focusCell({ r: this.model.rows.length - 1, c: 0 });
     });
-    this.rowHandle = this.button('imark-table-handle mod-row', 'grip-vertical', 'Row actions', (e) => this.onHandleClick('row', e));
-    this.colHandle = this.button('imark-table-handle mod-col', 'grip-horizontal', 'Column actions', (e) => this.onHandleClick('col', e));
+    this.rowHandle = this.button('imark-table-handle mod-row', 'grip-vertical', t('table.rowOptions'), (e) => this.onHandleClick('row', e));
+    this.colHandle = this.button('imark-table-handle mod-col', 'grip-horizontal', t('table.columnOptions'), (e) => this.onHandleClick('col', e));
     this.root.append(colBtn, rowBtn, this.rowHandle, this.colHandle);
 
     this.build();
@@ -364,6 +361,16 @@ export class TableController {
     else placeCaretAtStart(div);
   }
 
+  /** Move the cursor into the table: to its beginning or end, near the horizontal position `x`. */
+  enter(where: 'start' | 'end', x?: number) {
+    const r = where === 'start' ? -1 : this.model.rows.length - 1;
+    const columns = this.model.header.map((_, c) => c);
+    const near = x === undefined ? -1 : columns.findIndex((c) => (this.cellAt({ r, c })?.parentElement?.getBoundingClientRect().right ?? 0) > x);
+    const c = x === undefined ? (where === 'start' ? 0 : columns.length - 1) : near < 0 ? columns.length - 1 : near;
+    this.focusCell({ r, c }, where);
+    this.cellAt({ r, c })?.scrollIntoView({ block: 'nearest' });
+  }
+
   /** Leave the table and put the CodeMirror cursor before or after it. */
   private exit(where: 'before' | 'after') {
     (document.activeElement as HTMLElement | null)?.blur();
@@ -371,8 +378,11 @@ export class TableController {
     const view = this.opts.view;
     const from = view.posAtDOM(this.opts.host);
     if (from < 0) return;
-    const anchor = where === 'after' ? Math.min(from + this.source.length + 1, view.state.doc.length) : Math.max(0, from - 1);
-    view.dispatch({ selection: { anchor }, scrollIntoView: true });
+    const to = from + this.source.length;
+    // At the edge of the note there is no line to go to yet.
+    if (where === 'after' && to >= view.state.doc.length) view.dispatch({ changes: { from: to, insert: '\n' }, userEvent: 'input' });
+    else if (where === 'before' && from === 0) view.dispatch({ changes: { from: 0, insert: '\n' }, userEvent: 'input' });
+    view.dispatch({ selection: { anchor: where === 'after' ? to + 1 : Math.max(0, from - 1) }, scrollIntoView: true });
     view.focus();
   }
 
@@ -827,7 +837,6 @@ export class TableController {
     if (from < 0) return;
     let to = Math.min(from + this.source.length, view.state.doc.length);
     if (view.state.doc.sliceString(to, to + 1) === '\n') to++;
-    this.closeMenu();
     view.dispatch({ changes: { from, to, insert: '' }, selection: { anchor: from }, userEvent: 'delete.table', scrollIntoView: true });
     view.focus();
   }
@@ -846,15 +855,15 @@ export class TableController {
     const focusAt = (r: number, c = 0) => this.focusCell({ r: Math.max(-1, Math.min(r, this.model.rows.length - 1)), c: Math.min(c, this.model.header.length - 1) });
     const range = { r0, c0: 0, r1, c1: cols - 1 };
     return [
-      { icon: 'arrow-up-to-line', label: 'Insert row above', disabled: r0 < 0, shortcut: key('Mod-Shift-Enter'), action: () => (this.apply(insertRow(this.model, r0)), focusAt(r0)) },
-      { icon: 'arrow-down-to-line', label: 'Insert row below', shortcut: key('Mod-Enter'), action: () => (this.apply(insertRow(this.model, r1 + 1)), focusAt(r1 + 1)) },
-      { icon: 'copy-plus', label: 'Duplicate row', disabled: header || r0 !== r1, action: () => (this.apply(duplicateRow(this.model, r0)), focusAt(r0 + 1)) },
-      { icon: 'arrow-up', label: 'Move row up', disabled: r0 !== r1 || r0 <= 0, shortcut: key('Alt-ArrowUp'), action: () => (this.apply(moveRow(this.model, r0, r0 - 1)), this.selectRows(r0 - 1, r0 - 1)) },
-      { icon: 'arrow-down', label: 'Move row down', disabled: r0 !== r1 || r0 < 0 || r0 >= rows - 1, shortcut: key('Alt-ArrowDown'), action: () => (this.apply(moveRow(this.model, r0, r0 + 1)), this.selectRows(r0 + 1, r0 + 1)) },
+      { icon: 'arrow-up-to-line', label: t('table.rowAbove'), disabled: r0 < 0, shortcut: key('Mod-Shift-Enter'), action: () => (this.apply(insertRow(this.model, r0)), focusAt(r0)) },
+      { icon: 'arrow-down-to-line', label: t('table.rowBelow'), shortcut: key('Mod-Enter'), action: () => (this.apply(insertRow(this.model, r1 + 1)), focusAt(r1 + 1)) },
+      { icon: 'copy-plus', label: t('table.duplicateRow'), disabled: header || r0 !== r1, action: () => (this.apply(duplicateRow(this.model, r0)), focusAt(r0 + 1)) },
+      { icon: 'arrow-up', label: t('table.rowUp'), disabled: r0 !== r1 || r0 <= 0, shortcut: key('Alt-ArrowUp'), action: () => (this.apply(moveRow(this.model, r0, r0 - 1)), this.selectRows(r0 - 1, r0 - 1)) },
+      { icon: 'arrow-down', label: t('table.rowDown'), disabled: r0 !== r1 || r0 < 0 || r0 >= rows - 1, shortcut: key('Alt-ArrowDown'), action: () => (this.apply(moveRow(this.model, r0, r0 + 1)), this.selectRows(r0 + 1, r0 + 1)) },
       'sep',
-      { icon: 'copy', label: n > 1 ? `Copy ${n} rows` : 'Copy row', action: () => this.copyRange(range) },
-      { icon: 'eraser', label: n > 1 ? 'Clear rows' : 'Clear row', action: () => (this.apply(clearRange(this.model, range)), this.selectRows(r0, r1)) },
-      { icon: 'trash', label: n > 1 ? `Delete ${n} rows` : 'Delete row', disabled: header || !rows, shortcut: key('Mod-Shift-Backspace'), action: () => this.deleteRowsAt(r0, r1, { r: r0, c: 0 }) },
+      { icon: 'copy', label: n > 1 ? t('table.copyRows', { n }) : t('table.copyRow'), action: () => this.copyRange(range) },
+      { icon: 'eraser', label: t(n > 1 ? 'table.clearRows' : 'table.clearRow'), action: () => (this.apply(clearRange(this.model, range)), this.selectRows(r0, r1)) },
+      { icon: 'trash', warning: true, label: n > 1 ? t('table.deleteRows', { n }) : t('table.deleteRow'), disabled: header || !rows, shortcut: key('Mod-Shift-Backspace'), action: () => this.deleteRowsAt(r0, r1, { r: r0, c: 0 }) },
     ];
   }
 
@@ -862,42 +871,46 @@ export class TableController {
     const cols = this.model.header.length;
     const n = c1 - c0 + 1;
     const range = { r0: -1, c0, r1: this.model.rows.length - 1, c1 };
-    const align = (a: Align) => () => {
-      let m = this.model;
-      for (let c = c0; c <= c1; c++) m = setAlign(m, c, a);
-      this.apply(m);
-      this.selectColumns(c0, c1);
-    };
+    const aligns = this.model.aligns.slice(c0, c1 + 1);
+    const align = (a: Align) => ({
+      checked: aligns.every((x) => x === a),
+      action: () => {
+        let m = this.model;
+        for (let c = c0; c <= c1; c++) m = setAlign(m, c, a);
+        this.apply(m);
+        this.selectColumns(c0, c1);
+      },
+    });
     return [
-      { icon: 'arrow-left-to-line', label: 'Insert column left', action: () => (this.apply(insertColumn(this.model, c0)), this.focusCell({ r: -1, c: c0 })) },
-      { icon: 'arrow-right-to-line', label: 'Insert column right', action: () => (this.apply(insertColumn(this.model, c1 + 1)), this.focusCell({ r: -1, c: c1 + 1 })) },
-      { icon: 'arrow-left', label: 'Move column left', disabled: n > 1 || c0 <= 0, action: () => (this.apply(moveColumn(this.model, c0, c0 - 1)), this.selectColumns(c0 - 1, c0 - 1)) },
-      { icon: 'arrow-right', label: 'Move column right', disabled: n > 1 || c0 >= cols - 1, action: () => (this.apply(moveColumn(this.model, c0, c0 + 1)), this.selectColumns(c0 + 1, c0 + 1)) },
+      { icon: 'arrow-left-to-line', label: t('table.columnLeft'), action: () => (this.apply(insertColumn(this.model, c0)), this.focusCell({ r: -1, c: c0 })) },
+      { icon: 'arrow-right-to-line', label: t('table.columnRight'), action: () => (this.apply(insertColumn(this.model, c1 + 1)), this.focusCell({ r: -1, c: c1 + 1 })) },
+      { icon: 'arrow-left', label: t('table.moveLeft'), disabled: n > 1 || c0 <= 0, action: () => (this.apply(moveColumn(this.model, c0, c0 - 1)), this.selectColumns(c0 - 1, c0 - 1)) },
+      { icon: 'arrow-right', label: t('table.moveRight'), disabled: n > 1 || c0 >= cols - 1, action: () => (this.apply(moveColumn(this.model, c0, c0 + 1)), this.selectColumns(c0 + 1, c0 + 1)) },
       'sep',
-      { icon: 'align-left', label: 'Align left', action: align('left') },
-      { icon: 'align-center', label: 'Align center', action: align('center') },
-      { icon: 'align-right', label: 'Align right', action: align('right') },
-      { icon: 'align-justify', label: 'Default alignment', action: align(null) },
+      { icon: 'align-left', label: t('table.alignLeft'), ...align('left') },
+      { icon: 'align-center', label: t('table.alignCenter'), ...align('center') },
+      { icon: 'align-right', label: t('table.alignRight'), ...align('right') },
+      { icon: 'align-justify', label: t('table.alignDefault'), ...align(null) },
       'sep',
-      { icon: 'copy', label: n > 1 ? `Copy ${n} columns` : 'Copy column', action: () => this.copyRange(range) },
-      { icon: 'eraser', label: n > 1 ? 'Clear columns' : 'Clear column', action: () => (this.apply(clearRange(this.model, { ...range, r0: 0 })), this.selectColumns(c0, c1)) },
-      { icon: 'trash', label: n > 1 ? `Delete ${n} columns` : 'Delete column', disabled: n >= cols, shortcut: key('Mod-Alt-Shift-Backspace'), action: () => this.deleteColumnsAt(c0, c1, { r: -1, c: c0 }) },
+      { icon: 'copy', label: n > 1 ? t('table.copyColumns', { n }) : t('table.copyColumn'), action: () => this.copyRange(range) },
+      { icon: 'eraser', label: t(n > 1 ? 'table.clearColumns' : 'table.clearColumn'), action: () => (this.apply(clearRange(this.model, { ...range, r0: 0 })), this.selectColumns(c0, c1)) },
+      { icon: 'trash', warning: true, label: n > 1 ? t('table.deleteColumns', { n }) : t('table.deleteColumn'), disabled: n >= cols, shortcut: key('Mod-Alt-Shift-Backspace'), action: () => this.deleteColumnsAt(c0, c1, { r: -1, c: c0 }) },
     ];
   }
 
   private tableMenu(): MenuEntry[] {
     return [
-      { icon: 'table', label: 'Copy table as Markdown', action: () => this.copyRange(this.allCells()) },
-      { icon: 'code', label: 'Edit table source', action: () => this.opts.editSource() },
-      { icon: 'trash', label: 'Delete table', action: () => this.deleteTable() },
+      { icon: 'table', label: t('table.copyMarkdown'), action: () => this.copyRange(this.allCells()) },
+      { icon: 'code', label: t('table.editSource'), action: () => this.opts.editSource() },
+      { icon: 'trash', warning: true, label: t('table.delete'), action: () => this.deleteTable() },
     ];
   }
 
   private rangeMenu(range: CellRange): MenuEntry[] {
     const entries: MenuEntry[] = [
-      { icon: 'copy', label: 'Copy', shortcut: key('Mod-c'), action: () => this.copyRange(range) },
-      { icon: 'scissors', label: 'Cut', shortcut: key('Mod-x'), action: () => this.copyRange(range, true) },
-      { icon: 'eraser', label: 'Clear cells', shortcut: key('Delete'), action: () => (this.apply(clearRange(this.model, range)), this.selectRange(this.anchor!, this.head!)) },
+      { icon: 'copy', label: t('table.copy'), shortcut: key('Mod-c'), action: () => this.copyRange(range) },
+      { icon: 'scissors', label: t('table.cut'), shortcut: key('Mod-x'), action: () => this.copyRange(range, true) },
+      { icon: 'eraser', label: t('table.clearCells'), shortcut: key('Delete'), action: () => (this.apply(clearRange(this.model, range)), this.selectRange(this.anchor!, this.head!)) },
       'sep',
     ];
     if (this.wholeColumns(range) && !this.wholeRows(range)) entries.push(...this.columnMenu(range.c0, range.c1));
@@ -907,9 +920,22 @@ export class TableController {
   }
 
   private cellMenu(ref: CellRef): MenuEntry[] {
-    const sep: MenuEntry = 'sep';
-    const entries: MenuEntry[] = [...this.rowMenu(ref.r, ref.r), sep, ...this.columnMenu(ref.c, ref.c).filter((e) => e === 'sep' || !e.label.startsWith('Align')), sep, ...this.tableMenu()];
-    return entries.filter((e, i, all) => !(e === 'sep' && all[i - 1] === 'sep'));
+    // Clipboard commands for the text of the cell, as in the note itself.
+    const clipboard = (command: 'cut' | 'copy' | 'paste') => () => {
+      if (!document.execCommand(command) && command === 'paste') void navigator.clipboard?.readText().then((text) => insertText(text.replace(/\r?\n/g, '<br>')), () => undefined);
+    };
+    const selected = !!window.getSelection()?.toString();
+    const editing = this.cellAt(ref)?.contains(document.activeElement) ?? false;
+    return [
+      { icon: 'scissors', label: t('table.cut'), shortcut: key('Mod-x'), disabled: !selected || !editing, action: clipboard('cut') },
+      { icon: 'copy', label: t('table.copy'), shortcut: key('Mod-c'), disabled: !selected, action: clipboard('copy') },
+      { icon: 'clipboard', label: t('edit.paste'), shortcut: key('Mod-v'), disabled: !editing, action: clipboard('paste') },
+      'sep',
+      { icon: 'rows', label: t('table.row'), submenu: this.rowMenu(ref.r, ref.r) },
+      { icon: 'columns', label: t('table.column'), submenu: this.columnMenu(ref.c, ref.c) },
+      'sep',
+      ...this.tableMenu(),
+    ];
   }
 
   private onContextMenu(e: MouseEvent) {
@@ -918,88 +944,23 @@ export class TableController {
     e.preventDefault();
     e.stopPropagation();
     const range = this.range;
-    this.openMenu(range && inRange(range, ref) && (range.r0 !== range.r1 || range.c0 !== range.c1) ? this.rangeMenu(range) : this.cellMenu(ref), e.clientX, e.clientY);
-  }
-
-  private closeMenu() {
-    this.menu?.remove();
-    this.menu = null;
-    document.removeEventListener('mousedown', this.onDocMouseDown, true);
+    const several = range && inRange(range, ref) && (range.r0 !== range.r1 || range.c0 !== range.c1);
+    this.openMenu(several ? this.rangeMenu(range) : this.cellMenu(ref), e.clientX, e.clientY);
   }
 
   private openMenu(entries: MenuEntry[], x: number, y: number) {
-    this.closeMenu();
-    const menu = document.createElement('div');
-    menu.className = 'menu imark-menu imark-table-menu';
-    menu.setAttribute('role', 'menu');
-    for (const entry of entries) {
-      if (entry === 'sep') {
-        const s = document.createElement('div');
-        s.className = 'menu-separator';
-        menu.appendChild(s);
-        continue;
-      }
-      const it = document.createElement('div');
-      it.className = 'menu-item tappable' + (entry.disabled ? ' is-disabled' : '');
-      it.setAttribute('role', 'menuitem');
-      if (entry.disabled) it.setAttribute('aria-disabled', 'true');
-      const ic = document.createElement('div');
-      ic.className = 'menu-item-icon';
-      ic.appendChild(svgIconElement(entry.icon));
-      const tt = document.createElement('div');
-      tt.className = 'menu-item-title';
-      tt.textContent = entry.label;
-      it.append(ic, tt);
-      if (entry.shortcut) {
-        const sc = document.createElement('div');
-        sc.className = 'menu-item-shortcut';
-        sc.textContent = entry.shortcut;
-        it.appendChild(sc);
-      }
-      it.addEventListener('mousedown', (ev) => ev.preventDefault());
-      if (!entry.disabled) {
-        it.addEventListener('click', () => {
-          this.closeMenu();
-          entry.action();
-        });
-      }
-      menu.appendChild(it);
-    }
-    document.body.appendChild(menu);
-    const rect = menu.getBoundingClientRect();
-    menu.style.left = `${Math.max(8, Math.min(x, window.innerWidth - rect.width - 8))}px`;
-    menu.style.top = `${Math.max(8, Math.min(y, window.innerHeight - rect.height - 8))}px`;
-    this.menu = menu;
-    setTimeout(() => document.addEventListener('mousedown', this.onDocMouseDown, true));
+    this.menu = openMenu(entries, { x, y }, { onClose: () => (this.menu = null) });
   }
 
   dispose() {
     if (this.disposed) return;
     this.disposed = true;
-    this.closeMenu();
+    this.menu?.close();
     document.removeEventListener('mouseup', this.onDocMouseUp, true);
   }
 }
 
 // ---- helpers ------------------------------------------------------------------------------
-
-const MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
-
-/** Human readable shortcut label (`Mod-Shift-Backspace` -> platform glyphs / names). */
-function key(spec: string): string {
-  const names: Record<string, [string, string]> = {
-    Mod: ['⌘', 'Ctrl'],
-    Alt: ['⌥', 'Alt'],
-    Shift: ['⇧', 'Shift'],
-    Backspace: ['⌫', 'Backspace'],
-    Delete: ['⌦', 'Delete'],
-    Enter: ['↩', 'Enter'],
-    ArrowUp: ['↑', 'Up'],
-    ArrowDown: ['↓', 'Down'],
-  };
-  const parts = spec.split('-').map((p) => names[p]?.[MAC ? 0 : 1] ?? p.toUpperCase());
-  return parts.join(MAC ? '' : '+');
-}
 
 function inRange(range: CellRange, ref: CellRef): boolean {
   return ref.r >= range.r0 && ref.r <= range.r1 && ref.c >= range.c0 && ref.c <= range.c1;

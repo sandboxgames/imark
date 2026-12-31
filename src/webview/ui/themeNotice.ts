@@ -2,6 +2,7 @@
 // styled entirely by media/css/imark-guard.css so that it stays readable even when
 // the theme that triggered it is broken.
 import type { ThemeProblem } from '../render/themeHealth';
+import { t } from '../i18n';
 
 export interface ThemeNoticeOptions {
   theme: string;
@@ -30,9 +31,9 @@ export function showThemeNotice(opts: ThemeNoticeOptions): void {
   const fixed = opts.problems.filter((p) => opts.repaired.has(p.kind));
   const open = opts.problems.filter((p) => !opts.repaired.has(p.kind));
   const parts: string[] = [];
-  if (fixed.length) parts.push(`iMark corrected it (${fixed.map((p) => p.detail).join('; ')}).`);
-  if (open.length) parts.push(`${cap(open.map((p) => p.detail).join('; '))}. Another theme may work better.`);
-  text.textContent = `Theme "${opts.theme}" does not fit iMark's layout. ${parts.join(' ')}`;
+  if (fixed.length) parts.push(t('notice.fixed', { detail: fixed.map((p) => p.detail).join('; ') }));
+  if (open.length) parts.push(t('notice.open', { detail: cap(open.map((p) => p.detail).join('; ')) }));
+  text.textContent = [t('notice.intro', { theme: opts.theme }), ...parts].join(' ');
   const button = (label: string, cls: string, action: () => void) => {
     const b = document.createElement('button');
     b.type = 'button';
@@ -46,11 +47,11 @@ export function showThemeNotice(opts: ThemeNoticeOptions): void {
   };
   el.append(
     text,
-    button('Select theme…', 'mod-cta', opts.onSelectTheme),
-    button("Don't show again", '', opts.onIgnore),
+    button(t('notice.select'), 'mod-cta', opts.onSelectTheme),
+    button(t('notice.ignore'), '', opts.onIgnore),
     button('✕', 'mod-close', () => undefined),
   );
-  el.lastElementChild?.setAttribute('aria-label', 'Dismiss');
+  el.lastElementChild?.setAttribute('aria-label', t('notice.dismiss'));
   document.body.appendChild(el);
   current = el;
   // Repaired problems need no action: let the notice go away by itself.
