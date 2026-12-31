@@ -1,0 +1,930 @@
+/*
+ * iMark — the parts of the interface that are not part of a note: header, menus,
+ * appearance panel, outline, folding, find bar, and the size of diagrams and images.
+ *
+ * Loaded after obsidian-base.css and before the theme. Class names follow Obsidian
+ * wherever Obsidian has the same part, so community themes restyle it; what has to
+ * work with every theme is in imark-guard.css.
+ */
+
+/* ---- Focus ring for keyboard users ---------------------------------------------------- */
+.clickable-icon:focus-visible,
+.imark-segment:focus-visible,
+.imark-text-button:focus-visible,
+.imark-diagram-zoom:focus-visible,
+.workspace-leaf-resize-handle:focus-visible {
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: -1px;
+}
+.clickable-icon:focus,
+.markdown-preview-view:focus {
+  outline: none;
+}
+.clickable-icon:focus-visible {
+  outline: 2px solid var(--interactive-accent);
+}
+.clickable-icon.is-disabled {
+  opacity: 0.35;
+  pointer-events: none;
+}
+
+/* ---- Header ----------------------------------------------------------------------------- */
+.workspace-leaf-content > .view-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, max-content) minmax(max-content, 1fr);
+  align-items: center;
+  container: imark-header / inline-size;
+}
+.view-header .view-header-title-container {
+  grid-column: 2;
+}
+.view-header .view-header-title {
+  font-weight: var(--font-medium);
+}
+.view-header .view-actions {
+  grid-column: 3;
+  justify-self: end;
+}
+.view-header .view-action.is-active {
+  color: var(--icon-color-active);
+  background-color: var(--background-modifier-hover);
+}
+@container imark-header (max-width: 400px) {
+  .view-header .imark-look-action {
+    display: none;
+  }
+}
+@container imark-header (max-width: 220px) {
+  .view-header .view-header-title {
+    display: none;
+  }
+}
+
+/* ---- Menus -------------------------------------------------------------------------------- */
+.menu.imark-menu {
+  min-width: 210px;
+  max-width: min(340px, calc(100vw - 16px));
+  background-color: var(--background-primary);
+  background-color: var(--menu-background, var(--background-primary));
+  animation: imark-pop 90ms ease-out;
+}
+@keyframes imark-pop {
+  from {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
+}
+.menu.imark-menu .menu-item {
+  min-height: 28px;
+}
+.menu.imark-menu .menu-item-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.menu.imark-menu .menu-item-shortcut {
+  flex: 0 0 auto;
+  margin-inline-start: var(--size-4-4);
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+}
+.menu.imark-menu .menu-item-icon {
+  flex: 0 0 var(--icon-s);
+  min-width: var(--icon-s);
+}
+.menu.imark-menu .menu-item-icon.mod-checked,
+.menu.imark-menu .menu-item-icon.mod-submenu {
+  margin-inline-start: auto;
+}
+.menu.imark-menu .menu-item-icon.mod-checked {
+  color: var(--text-normal);
+}
+.menu.imark-menu .menu-item-icon.mod-submenu {
+  color: var(--text-muted);
+}
+.menu.imark-menu .menu-item-shortcut + .menu-item-icon.mod-checked {
+  margin-inline-start: 0;
+}
+.menu.imark-menu .menu-item.is-disabled {
+  opacity: 0.45;
+  pointer-events: none;
+}
+.menu.imark-menu .menu-item.is-warning:not(.is-disabled),
+.menu.imark-menu .menu-item.is-warning:not(.is-disabled) .menu-item-icon {
+  color: var(--text-error);
+}
+
+/* ---- Appearance panel ------------------------------------------------------------------------ */
+.menu.imark-menu.imark-popover {
+  width: 348px;
+  max-width: calc(100vw - 16px);
+  padding: var(--size-4-3);
+  gap: var(--size-4-2);
+  cursor: default;
+}
+.imark-popover .menu-separator {
+  margin: var(--size-2-1) 0;
+}
+.imark-popover .imark-look-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--size-4-3);
+  min-height: 28px;
+}
+.imark-popover .imark-look-label {
+  flex: 0 0 auto;
+  color: var(--text-muted);
+}
+.imark-popover .imark-look-control {
+  display: flex;
+  align-items: center;
+  gap: var(--size-4-2);
+  min-width: 0;
+}
+.imark-popover .imark-look-theme {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-normal);
+}
+.imark-popover .imark-segmented {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--radius-m);
+  background-color: var(--background-modifier-hover);
+}
+.imark-popover .imark-segmented .imark-segment {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 24px;
+  min-width: 0;
+  margin: 0;
+  padding: 0 var(--size-4-2);
+  border: none;
+  border-radius: calc(var(--radius-m) - 2px);
+  background: none;
+  box-shadow: none;
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: var(--font-ui-smaller);
+  font-weight: var(--font-normal);
+  line-height: 1;
+  white-space: nowrap;
+  cursor: var(--cursor);
+}
+.imark-popover .imark-segmented .imark-segment:hover {
+  color: var(--text-normal);
+}
+.imark-popover .imark-segmented .imark-segment.is-active {
+  background-color: var(--background-primary);
+  color: var(--text-normal);
+  font-weight: var(--font-medium);
+  box-shadow: 0 0 0 1px var(--background-modifier-border-hover), 0 1px 2px rgba(0, 0, 0, 0.12);
+}
+.imark-popover .imark-segmented.mod-wide .imark-segment {
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: 4px;
+  height: 46px;
+}
+.imark-popover .imark-segment .svg-icon {
+  width: var(--icon-s);
+  height: var(--icon-s);
+}
+.imark-popover .imark-stepper {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.imark-popover .imark-stepper .clickable-icon {
+  padding: 5px;
+}
+.imark-popover .imark-stepper .svg-icon {
+  width: var(--icon-xs);
+  height: var(--icon-xs);
+  stroke-width: var(--icon-xs-stroke-width);
+}
+.imark-popover .imark-look-value {
+  min-width: 2.6em;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.imark-popover .imark-look-reset.is-hidden {
+  visibility: hidden;
+}
+.imark-text-button.imark-text-button {
+  flex: 0 0 auto;
+  height: 24px;
+  margin: 0;
+  padding: 0 var(--size-4-2);
+  border: none;
+  border-radius: var(--radius-s);
+  background: var(--background-modifier-hover);
+  box-shadow: none;
+  color: var(--text-normal);
+  font-family: inherit;
+  font-size: var(--font-ui-small);
+  font-weight: var(--font-normal);
+  line-height: 1;
+  cursor: var(--cursor);
+}
+.imark-text-button.imark-text-button:hover {
+  background-color: var(--background-modifier-border);
+}
+.imark-text-button.imark-text-button.mod-block {
+  width: 100%;
+  height: 28px;
+  background: none;
+  color: var(--text-muted);
+}
+.imark-text-button.imark-text-button.mod-block:hover {
+  background-color: var(--background-modifier-hover);
+  color: var(--text-normal);
+}
+
+/* ---- Outline ------------------------------------------------------------------------------------- */
+.workspace {
+  flex-direction: row;
+}
+.workspace-split.mod-right-split {
+  position: relative;
+  flex: 0 0 var(--imark-outline-width, 260px);
+  width: var(--imark-outline-width, 260px);
+  background-color: var(--background-secondary);
+  border-inline-start: var(--divider-width) solid var(--divider-color);
+  font-size: var(--font-ui-small);
+}
+.workspace-split.mod-right-split.is-collapsed {
+  display: none;
+}
+.workspace.imark-outline-overlay .workspace-split.mod-right-split {
+  box-shadow: var(--shadow-l);
+}
+.workspace-split.mod-right-split .workspace-leaf-content {
+  background-color: transparent;
+}
+.workspace-leaf-resize-handle {
+  position: absolute;
+  z-index: 2;
+  inset-block: 0;
+  inset-inline-start: -4px;
+  width: 7px;
+  height: 100%;
+  margin: 0;
+  border: none;
+  background: linear-gradient(var(--divider-color-hover), var(--divider-color-hover)) center / 0 100% no-repeat;
+  cursor: col-resize;
+  touch-action: none;
+  transition: background-size 120ms ease-out;
+}
+.workspace-leaf-resize-handle:hover,
+body.imark-resizing .workspace-leaf-resize-handle {
+  background-size: 2px 100%;
+}
+body.imark-resizing,
+body.imark-resizing * {
+  cursor: col-resize !important;
+}
+.imark-outline .nav-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--size-4-2);
+  flex: 0 0 auto;
+  height: var(--header-height);
+  padding: 0 var(--size-4-2) 0 var(--size-4-4);
+}
+.imark-outline .imark-outline-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+  font-weight: var(--font-semibold);
+}
+.imark-outline .nav-buttons-container {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.imark-outline .nav-action-button .svg-icon {
+  width: var(--icon-s);
+  height: var(--icon-s);
+  stroke-width: var(--icon-s-stroke-width);
+}
+.imark-outline .search-input-container {
+  position: relative;
+  flex: 0 0 auto;
+  margin: 0 var(--size-4-3) var(--size-4-2);
+}
+.imark-outline .search-input-container::before {
+  content: '';
+  position: absolute;
+  inset-inline-start: 8px;
+  top: 50%;
+  width: 14px;
+  height: 14px;
+  transform: translateY(-50%);
+  background-color: var(--text-faint);
+  -webkit-mask: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><circle cx='11' cy='11' r='8'/><path d='m21 21-4.3-4.3'/></svg>") center / contain no-repeat;
+  mask: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><circle cx='11' cy='11' r='8'/><path d='m21 21-4.3-4.3'/></svg>") center / contain no-repeat;
+  pointer-events: none;
+}
+.imark-outline .search-input-container input {
+  display: block;
+  width: 100%;
+  height: 28px;
+  margin: 0;
+  padding: 0 26px 0 28px;
+  border: var(--input-border-width) solid var(--background-modifier-border);
+  border-radius: var(--input-radius);
+  background-color: var(--background-modifier-form-field, var(--background-primary));
+  color: var(--text-normal);
+  font-family: inherit;
+  font-size: var(--font-ui-small);
+  outline: none;
+}
+.imark-outline .search-input-container input:focus {
+  border-color: var(--interactive-accent);
+}
+.imark-outline .search-input-container input::placeholder {
+  color: var(--text-faint);
+}
+.imark-outline .search-input-container input::-webkit-search-cancel-button {
+  display: none;
+}
+.imark-outline .search-input-clear-button {
+  display: none;
+  position: absolute;
+  inset-inline-end: 4px;
+  top: 4px;
+  width: 20px;
+  height: 20px;
+  border-radius: var(--radius-s);
+  background-color: var(--text-faint);
+  -webkit-mask: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.5' stroke-linecap='round'><path d='M18 6 6 18M6 6l12 12'/></svg>") center / 13px no-repeat;
+  mask: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.5' stroke-linecap='round'><path d='M18 6 6 18M6 6l12 12'/></svg>") center / 13px no-repeat;
+  cursor: var(--cursor);
+}
+.imark-outline .search-input-container.has-value .search-input-clear-button {
+  display: block;
+}
+.imark-outline .search-input-clear-button:hover {
+  background-color: var(--text-normal);
+}
+.imark-outline .view-content {
+  padding: 0 var(--size-4-3) var(--size-4-8);
+  overflow-y: auto;
+}
+.imark-outline .tree-item-self {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  margin-bottom: 1px;
+  padding: 4px var(--size-4-2) 4px 22px;
+  border-radius: var(--radius-s);
+  color: var(--nav-item-color);
+  font-size: var(--nav-item-size);
+  font-weight: var(--nav-item-weight);
+  line-height: 1.4;
+  cursor: var(--cursor);
+}
+.imark-outline .tree-item-self:hover {
+  color: var(--nav-item-color-hover);
+  background-color: var(--nav-item-background-hover);
+}
+.imark-outline .tree-item-self.is-active {
+  color: var(--nav-item-color-active);
+  background-color: var(--nav-item-background-active);
+  font-weight: var(--font-medium);
+}
+.imark-outline .tree-item-self:focus {
+  outline: none;
+}
+.imark-outline .tree-item-self:focus-visible {
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: -2px;
+}
+.imark-outline .tree-item-icon {
+  position: absolute;
+  inset-inline-start: 2px;
+  top: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 1.4em;
+  color: var(--nav-collapse-icon-color);
+}
+.imark-outline .tree-item-icon:hover {
+  color: var(--text-normal);
+}
+.imark-outline .tree-item-icon .svg-icon {
+  width: 10px;
+  height: 10px;
+  stroke-width: 4px;
+  transition: transform 100ms ease-in-out;
+}
+.collapse-icon.is-collapsed .svg-icon {
+  transform: rotate(-90deg);
+}
+.imark-outline .tree-item-inner {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.imark-outline .tree-item-children {
+  margin-inline-start: 11px;
+  padding-inline-start: 5px;
+  border-inline-start: var(--nav-indentation-guide-width) solid var(--nav-indentation-guide-color);
+}
+.imark-outline .tree-item.is-collapsed > .tree-item-children {
+  display: none;
+}
+.imark-outline .search-result-file-matched-text {
+  border-radius: var(--radius-xs);
+  background-color: var(--text-highlight-bg);
+  color: var(--text-normal);
+}
+.imark-outline .pane-empty {
+  padding: var(--size-4-2);
+  color: var(--text-faint);
+  line-height: 1.5;
+}
+
+/* ---- Folding ------------------------------------------------------------------------------------------ */
+.cm-s-obsidian .cm-fold-indicator {
+  position: relative;
+  font-size: var(--font-text-size);
+  text-indent: 0;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.cm-s-obsidian .cm-fold-indicator .collapse-indicator,
+.markdown-rendered .heading-collapse-indicator {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--radius-s);
+  color: var(--collapse-icon-color);
+  opacity: 0;
+  cursor: var(--cursor);
+  transition: opacity var(--anim-duration-fast) var(--anim-motion-smooth);
+}
+.cm-s-obsidian .cm-fold-indicator .collapse-indicator {
+  inset-inline-end: 2px;
+  bottom: calc(0.5lh - 11px);
+}
+.cm-s-obsidian .cm-line:hover > .cm-fold-indicator .collapse-indicator,
+.cm-s-obsidian .cm-fold-indicator.is-collapsed .collapse-indicator,
+.markdown-rendered :is(h1, h2, h3, h4, h5, h6):hover > .heading-collapse-indicator,
+.markdown-rendered .is-collapsed > .heading-collapse-indicator {
+  opacity: 1;
+}
+.collapse-indicator:hover {
+  color: var(--text-normal);
+}
+.collapse-indicator.is-collapsed {
+  color: var(--collapse-icon-color-collapsed);
+}
+.collapse-indicator .svg-icon {
+  width: 10px;
+  height: 10px;
+  stroke-width: 4px;
+  transition: transform 100ms ease-in-out;
+}
+.markdown-rendered :is(h1, h2, h3, h4, h5, h6):has(> .heading-collapse-indicator) {
+  position: relative;
+}
+.markdown-rendered .heading-collapse-indicator {
+  inset-inline-start: -24px;
+  top: calc(0.5lh - 11px);
+}
+.markdown-rendered .is-collapsed:is(h1, h2, h3, h4, h5, h6)::after {
+  content: '…';
+  margin-inline-start: 0.35em;
+  color: var(--text-faint);
+}
+.imark-folded {
+  display: none;
+}
+.cm-s-obsidian .cm-foldPlaceholder {
+  margin: 0 0.35em;
+  padding: 0 0.35em;
+  border: none;
+  border-radius: var(--radius-s);
+  background-color: var(--background-modifier-hover);
+  color: var(--text-faint);
+  font-size: var(--font-text-size);
+  cursor: var(--cursor);
+}
+.cm-s-obsidian .cm-foldPlaceholder:hover {
+  color: var(--text-normal);
+}
+
+/* Line or block that has just been jumped to. */
+.is-flashing {
+  animation: imark-flash 1.5s ease-out;
+  border-radius: var(--radius-s);
+}
+@keyframes imark-flash {
+  0%,
+  40% {
+    background-color: var(--text-highlight-bg);
+  }
+}
+
+/* The first line of wrapped code leaves its corner to the copy button and to the language
+   that some themes show there. */
+.imark-code-wraps .markdown-rendered pre > code:has(+ .copy-code-button)::before {
+  content: attr(data-lang);
+  float: right;
+  min-width: 4.6em;
+  height: 1em;
+  font-family: var(--font-interface);
+  font-size: 0.75em;
+  text-transform: uppercase;
+  visibility: hidden;
+}
+
+/* ---- Find bar ------------------------------------------------------------------------------------------ */
+.document-search-container {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--size-4-1);
+  box-sizing: border-box;
+  max-width: calc(var(--file-line-width) + 2 * 30px);
+  margin: 0 auto;
+  padding: var(--size-4-2);
+  font-family: var(--font-interface);
+  font-size: var(--font-ui-small);
+}
+.document-search-container .imark-search-rows {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-4-1);
+}
+.document-search-container :is(.document-search, .document-replace) {
+  display: flex;
+  align-items: center;
+  gap: var(--size-4-2);
+}
+.document-search-container:not(.mod-replace-mode) .document-replace {
+  display: none;
+}
+.document-search-container .search-input-container {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  height: 30px;
+  margin: 0;
+  padding: 0 3px 0 0;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--input-radius);
+  background-color: var(--background-modifier-form-field);
+}
+.document-search-container .search-input-container::before {
+  content: none; /* Obsidian's magnifier; the field has a label */
+}
+.document-search-container .search-input-container:focus-within {
+  border-color: var(--interactive-accent);
+}
+.document-search-container.mod-no-match .document-search-input {
+  border-color: var(--text-error);
+}
+.document-search-container .search-input-container > input[type='text'] {
+  flex: 1 1 auto;
+  min-width: 40px;
+  width: 0;
+  height: 100%;
+  margin: 0;
+  padding: 0 var(--size-4-2);
+  border: none;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  outline: none;
+  color: var(--text-normal);
+  font-family: inherit;
+  font-size: var(--font-ui-small);
+}
+.document-search-container input::placeholder {
+  color: var(--text-faint);
+}
+.document-search-container .document-search-count {
+  flex: 0 0 auto;
+  padding: 0 var(--size-4-1);
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.document-search-container.mod-no-match .document-search-count {
+  color: var(--text-error);
+}
+.document-search-container .document-search-buttons {
+  flex: 0 0 auto;
+  display: flex;
+  gap: 1px;
+}
+/* The buttons of both rows are as wide as each other, and so are the fields. */
+.document-search-container .document-replace .document-search-buttons {
+  width: calc(3 * 28px + 2px);
+}
+.document-search-container .clickable-icon {
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  padding: 5px;
+  align-items: center;
+  justify-content: center;
+}
+.document-search-container .clickable-icon.imark-search-flag {
+  width: 24px;
+  height: 24px;
+  padding: 4px;
+}
+.document-search-container .clickable-icon.imark-search-flag.is-active {
+  background-color: var(--background-modifier-hover);
+  color: var(--icon-color-active);
+}
+.document-search-container .clickable-icon.imark-search-toggle {
+  width: 20px;
+  height: 30px;
+  padding: 0 2px;
+}
+@media (max-width: 420px) {
+  .document-search-container .imark-search-flag {
+    display: none;
+  }
+}
+/* "Go to line" (Mod-Alt-G). */
+.cm-s-obsidian .cm-dialog {
+  display: flex;
+  align-items: center;
+  gap: var(--size-4-2);
+  max-width: calc(var(--file-line-width) + 2 * 30px);
+  margin: 0 auto;
+  padding: var(--size-4-2) var(--size-4-3);
+  font-family: var(--font-interface);
+  font-size: var(--font-ui-small);
+}
+.cm-s-obsidian .cm-dialog label {
+  display: flex;
+  align-items: center;
+  gap: var(--size-4-2);
+  font-size: inherit;
+}
+.cm-s-obsidian .cm-dialog :is(input, button) {
+  height: 28px;
+  margin: 0;
+  font-size: inherit;
+}
+.cm-s-obsidian .cm-dialog .cm-dialog-close {
+  position: static;
+  margin-inline-start: auto;
+  background: none;
+  border: none;
+  box-shadow: none;
+  color: var(--text-muted);
+  font-size: var(--font-ui-larger);
+}
+
+/* ---- Diagrams --------------------------------------------------------------------------------------------- */
+/* The scales are the smallest a diagram is drawn at to fit the height and the width; the
+   texts are 14px at 1. Below that the diagram scrolls. */
+body {
+  --imark-diagram-max-height: 560px;
+  --imark-diagram-min-scale: 0.85;
+  --imark-diagram-min-scale-x: 0.75;
+}
+body[data-imark-diagrams='small'] {
+  --imark-diagram-max-height: 340px;
+  --imark-diagram-min-scale: 0.65;
+  --imark-diagram-min-scale-x: 0.65;
+}
+body[data-imark-diagrams='large'] {
+  --imark-diagram-max-height: 900px;
+  --imark-diagram-min-scale: 1;
+  --imark-diagram-min-scale-x: 0.9;
+}
+.imark-diagram {
+  position: relative;
+  margin: var(--p-spacing) auto;
+  /* Displayed width: natural size, but not taller than the limit (unless that would make
+     the text too small), and as wide as the column unless that would make it illegible. */
+  --imark-diagram-fit: min(
+    max(100%, var(--imark-diagram-w, 0px) * var(--imark-diagram-min-scale-x)),
+    var(--imark-diagram-w, 100%),
+    max(var(--imark-diagram-max-height) * var(--imark-diagram-ratio, 1), var(--imark-diagram-w, 0px) * var(--imark-diagram-min-scale))
+  );
+}
+body[data-imark-diagrams='full'] .imark-diagram {
+  --imark-diagram-fit: min(100%, var(--imark-diagram-w, 100%) * 2);
+}
+.cm-s-obsidian .cm-lang-mermaid .imark-diagram {
+  margin-block: 0;
+}
+/* Diagrams that would become unreadable in the text column may use the margins beside it. */
+.cm-content > .cm-lang-mermaid > .imark-diagram,
+.markdown-reading-view > .markdown-preview-view > .markdown-preview-sizer > div > .imark-diagram {
+  width: max(100%, min(var(--imark-view-width, 100vw) - 2 * var(--size-4-8), var(--imark-diagram-w, 0px) * 0.85));
+  left: 50%;
+  transform: translateX(-50%);
+}
+.imark-diagram > .mermaid {
+  margin: 0;
+  overflow: auto;
+  text-align: center;
+  cursor: default;
+}
+.imark-diagram > .mermaid > svg {
+  display: block;
+  width: calc(var(--imark-diagram-fit) * var(--imark-diagram-zoom, 1));
+  max-width: none;
+  height: auto;
+  margin: 0 auto;
+  cursor: zoom-in;
+}
+.imark-diagram > .mermaid.is-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 120px;
+}
+.imark-diagram > .mermaid.is-loading::before {
+  content: '';
+  width: 18px;
+  height: 18px;
+  border: 2px solid var(--background-modifier-border-hover);
+  border-top-color: var(--text-muted);
+  border-radius: 50%;
+  animation: imark-spin 0.8s linear infinite;
+}
+@keyframes imark-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+.imark-diagram > .mermaid.is-stale {
+  opacity: 0.45;
+}
+.imark-diagram.has-error > .mermaid:not(.is-stale) {
+  display: none;
+}
+.mermaid-error-message {
+  margin: 0;
+  padding: var(--size-4-2) var(--size-4-3);
+  border-radius: var(--radius-s);
+  background-color: rgba(var(--color-red-rgb), 0.1);
+  color: var(--text-error);
+  font-family: var(--font-monospace);
+  font-size: var(--font-smaller);
+  white-space: pre-wrap;
+}
+.imark-diagram-tools {
+  position: absolute;
+  z-index: 2;
+  top: 4px;
+  right: 4px;
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  padding: 2px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m);
+  background-color: var(--background-primary);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.1);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--anim-duration-fast) var(--anim-motion-smooth);
+}
+.imark-diagram:hover > .imark-diagram-tools,
+.imark-diagram > .imark-diagram-tools:focus-within {
+  opacity: 1;
+  pointer-events: auto;
+}
+.imark-diagram.has-error > .imark-diagram-tools > :not(:last-child),
+.imark-diagram > .mermaid.is-loading ~ .imark-diagram-tools {
+  display: none;
+}
+.imark-diagram-tools .clickable-icon {
+  padding: 4px;
+}
+.imark-diagram-tools .svg-icon {
+  width: var(--icon-xs);
+  height: var(--icon-xs);
+  stroke-width: var(--icon-xs-stroke-width);
+}
+.imark-diagram-tools .imark-diagram-zoom.imark-diagram-zoom {
+  height: 22px;
+  min-width: 3.4em;
+  margin: 0;
+  padding: 0 2px;
+  border: none;
+  border-radius: var(--radius-s);
+  background: none;
+  box-shadow: none;
+  color: var(--text-muted);
+  font-family: var(--font-interface);
+  font-size: var(--font-ui-smaller);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  cursor: var(--cursor);
+}
+.imark-diagram-tools .imark-diagram-zoom:hover {
+  background-color: var(--background-modifier-hover);
+  color: var(--text-normal);
+}
+.imark-edit-preview {
+  margin-top: var(--size-4-2);
+  padding: var(--size-4-3);
+  border: 1px dashed var(--background-modifier-border-hover);
+  border-radius: var(--radius-m);
+}
+
+/* ---- Images -------------------------------------------------------------------------------------------------- */
+.image-embed img:not([width], [height]),
+.markdown-rendered img:not([width], [height]) {
+  max-height: max(320px, 75vh);
+}
+.markdown-rendered img.imark-zoomable {
+  cursor: zoom-in;
+}
+.image-embed {
+  position: relative;
+}
+.image-embed .imark-image-zoom {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  padding: 4px;
+  border: 1px solid var(--background-modifier-border);
+  background-color: var(--background-primary);
+  opacity: 0;
+}
+.image-embed:hover .imark-image-zoom,
+.image-embed .imark-image-zoom:focus-visible {
+  opacity: 1;
+}
+.image-embed .imark-image-zoom .svg-icon {
+  width: var(--icon-xs);
+  height: var(--icon-xs);
+}
+.imark-diagram-canvas img {
+  display: block;
+  max-width: none;
+}
+.modal.mod-imark-diagram .modal-header {
+  padding-inline-end: var(--size-4-2);
+}
+
+/* The file name above a note that begins with a title of its own would say the same twice. */
+.imark-own-title .inline-title {
+  display: none;
+}
+
+/* Narrow editor groups: spend less of the width on margins. */
+@media (max-width: 480px) {
+  body {
+    --file-margins: var(--size-4-5);
+  }
+}
+
+/* ---- Reading comfort -------------------------------------------------------------------------------------------- */
+/* More space between lines of Chinese, Japanese and Korean text. As weak as the default,
+   so a theme with a line height of its own keeps it. */
+body:where(.imark-cjk) {
+  --line-height-normal: 1.7;
+}
+/* Space between Chinese / Japanese and Latin text, as in print; not inside code. */
+.markdown-source-view,
+.markdown-rendered {
+  text-autospace: normal;
+}
+.markdown-source-view :is(.HyperMD-codeblock, .cm-inline-code, .HyperMD-frontmatter, .HyperMD-table-row),
+.markdown-rendered :is(code, pre, kbd) {
+  text-autospace: no-autospace;
+}
+.markdown-rendered :is(h1, h2, h3, h4, h5, h6),
+.inline-title {
+  text-wrap: balance;
+}

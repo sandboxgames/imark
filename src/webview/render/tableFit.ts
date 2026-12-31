@@ -8,28 +8,42 @@ export interface TableFitHandle {
   dispose(): void;
 }
 
-export function fitTable(host: HTMLElement, wrapper: HTMLElement, table: HTMLElement): TableFitHandle {
-  let raf = 0;
-  const measure = () => {
-    raf = 0;
-    if (!host.isConnected) return;
-    const column = host.clientWidth;
-    if (!column) return;
-    // Natural width: force max-content for one measurement (the stylesheet uses !important).
-    const prevW = table.style.getPropertyValue('width');
-    const prevMax = table.style.getPropertyValue('max-width');
+interface Fit {
+  host: HTMLElement;
+  table: HTMLElement;
+}
+
+/** Tables to measure in the next frame. All together, or a note with many tables is laid out again for each of them. */
+const waiting = new Set<Fit>();
+let raf = 0;
+
+function measure() {
+  raf = 0;
+  const fits = [...waiting]
+    .filter(({ host }) => host.isConnected)
+    .map(({ host, table }) => ({ host, table, column: host.clientWidth, width: table.style.getPropertyValue('width'), maxWidth: table.style.getPropertyValue('max-width') }))
+    .filter(({ column }) => column > 0);
+  waiting.clear();
+  // Natural width: force max-content for one measurement (the stylesheet uses !important).
+  for (const { table } of fits) {
     table.style.setProperty('width', 'max-content', 'important');
     table.style.setProperty('max-width', 'none', 'important');
-    const natural = table.getBoundingClientRect().width;
+  }
+  const widths = fits.map(({ table }) => table.getBoundingClientRect().width);
+  fits.forEach(({ host, table, column, width, maxWidth }, i) => {
     table.style.removeProperty('width');
     table.style.removeProperty('max-width');
-    if (prevW) table.style.setProperty('width', prevW);
-    if (prevMax) table.style.setProperty('max-width', prevMax);
-    void wrapper;
-    host.classList.toggle('is-wide', natural > column + 1);
-    host.style.setProperty('--imark-table-natural-width', `${Math.ceil(natural)}px`);
-  };
+    if (width) table.style.setProperty('width', width);
+    if (maxWidth) table.style.setProperty('max-width', maxWidth);
+    host.classList.toggle('is-wide', widths[i] > column + 1);
+    host.style.setProperty('--imark-table-natural-width', `${Math.ceil(widths[i])}px`);
+  });
+}
+
+export function fitTable(host: HTMLElement, table: HTMLElement): TableFitHandle {
+  const fit: Fit = { host, table };
   const schedule = () => {
+    waiting.add(fit);
     if (!raf) raf = requestAnimationFrame(measure);
   };
   // Only re-measure when the column width changes; height changes (caused by our
@@ -50,7 +64,7 @@ export function fitTable(host: HTMLElement, wrapper: HTMLElement, table: HTMLEle
     update: schedule,
     dispose() {
       ro?.disconnect();
-      if (raf) cancelAnimationFrame(raf);
+      waiting.delete(fit);
     },
   };
 }

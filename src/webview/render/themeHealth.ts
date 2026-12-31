@@ -4,6 +4,8 @@
 // font sizes, hidden text, text with (almost) the background colour. Each problem
 // maps to a `body.imark-repair-*` class whose rules live in media/css/imark-guard.css.
 
+import { t as msg } from '../i18n';
+
 export type ThemeProblemKind = 'load' | 'layout' | 'width' | 'font' | 'visibility' | 'contrast';
 
 export interface ThemeProblem {
@@ -83,7 +85,7 @@ function over(top: RGBA, bottom: RGBA): RGBA {
 }
 
 /** The colour actually painted behind `el`: blend semi-transparent backgrounds up to the root. */
-function effectiveBackground(el: Element, dark: boolean): RGBA {
+export function effectiveBackground(el: Element, dark: boolean): RGBA {
   const layers: RGBA[] = [];
   for (let n: Element | null = el; n; n = n.parentElement) {
     const c = parseColor(getComputedStyle(n).backgroundColor);
@@ -115,34 +117,34 @@ export function inspect(t: HealthTargets): ThemeProblem[] {
   const vh = window.innerHeight;
   const box = t.container.getBoundingClientRect();
   if (vw >= 300 && vh >= 200 && (box.width < 120 || box.height < 60)) {
-    problems.push({ kind: 'layout', detail: `the editor area is ${Math.round(box.width)}×${Math.round(box.height)}px` });
+    problems.push({ kind: 'layout', detail: msg('problem.area', { w: Math.round(box.width), h: Math.round(box.height) }) });
     return problems; // nothing else can be measured meaningfully
   }
   if (t.content) {
     const cr = t.content.getBoundingClientRect();
     const minWidth = Math.min(240, box.width * 0.4);
-    if (cr.width < minWidth) problems.push({ kind: 'width', detail: `the text column is only ${Math.round(cr.width)}px wide` });
-    else if (cr.left < box.left - 4 || cr.left > box.right - minWidth) problems.push({ kind: 'width', detail: 'the text column is pushed out of view' });
+    if (cr.width < minWidth) problems.push({ kind: 'width', detail: msg('problem.narrow', { w: Math.round(cr.width) }) });
+    else if (cr.left < box.left - 4 || cr.left > box.right - minWidth) problems.push({ kind: 'width', detail: msg('problem.pushed') });
   }
   const sample = t.sample ?? t.content;
   if (sample) {
     const cs = getComputedStyle(sample);
     const size = parseFloat(cs.fontSize);
     const lh = cs.lineHeight === 'normal' ? size * 1.2 : parseFloat(cs.lineHeight);
-    if (size < 9 || size > 40) problems.push({ kind: 'font', detail: `the text size is ${Math.round(size)}px` });
-    else if (lh && lh < size * 0.8) problems.push({ kind: 'font', detail: 'lines overlap (line height too small)' });
+    if (size < 9 || size > 40) problems.push({ kind: 'font', detail: msg('problem.size', { size: Math.round(size) }) });
+    else if (lh && lh < size * 0.8) problems.push({ kind: 'font', detail: msg('problem.overlap') });
     const hidden = cs.visibility !== 'visible' || parseFloat(cs.opacity) < 0.2 || cs.display === 'none' || (t.sample && t.sample.getBoundingClientRect().height === 0);
     let ancestorHidden = false;
     for (let n: HTMLElement | null = sample; n && n !== t.container.parentElement; n = n.parentElement) {
       const s = getComputedStyle(n);
       if (parseFloat(s.opacity) < 0.2 || s.display === 'none') ancestorHidden = true;
     }
-    if (hidden || ancestorHidden) problems.push({ kind: 'visibility', detail: 'the note text is hidden' });
+    if (hidden || ancestorHidden) problems.push({ kind: 'visibility', detail: msg('problem.hidden') });
     const fg = parseColor(cs.color);
     if (fg && t.sample) {
       const bg = effectiveBackground(sample, t.dark);
       const ratio = contrastRatio(over(fg, bg), bg);
-      if (ratio < 1.6) problems.push({ kind: 'contrast', detail: `text and background have almost the same colour (contrast ${ratio.toFixed(2)}:1)` });
+      if (ratio < 1.6) problems.push({ kind: 'contrast', detail: msg('problem.contrast', { ratio: ratio.toFixed(2) }) });
     }
   }
   return problems;

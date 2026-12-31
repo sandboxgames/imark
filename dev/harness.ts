@@ -1,6 +1,6 @@
 // Browser harness: mocks the VS Code webview API so the editor can be
 // developed and visually tested without VS Code.
-import type { HostMessage, InitMessage, WebviewMessage, EditorConfig, ThemeInfo, EditorMode } from '../src/shared/protocol';
+import type { HostMessage, InitMessage, WebviewMessage, DiagramSize, EditorConfig, ThemeInfo, EditorMode, ThemeMode } from '../src/shared/protocol';
 import { applyChanges } from '../src/shared/protocol';
 
 declare global {
@@ -10,7 +10,7 @@ declare global {
       gen: number;
       log: WebviewMessage[];
       send(msg: HostMessage): void;
-      setTheme(name: string | null, mode?: 'light' | 'dark' | 'auto'): void;
+      setTheme(name: string | null, mode?: ThemeMode): void;
       setMode(mode: EditorMode): void;
       external(text: string): void;
       ready: Promise<void>;
@@ -18,7 +18,10 @@ declare global {
   }
 }
 
+// URL parameters: doc, theme, dark=0|1|auto, mode, lang, outline=0, header=0, size, font, lh, width,
+// wide=1 (no readable line width), lines=1, wide-tables=1, table=natural
 const params = new URLSearchParams(location.search);
+const docName = params.get('doc') ?? 'sample';
 const state: Record<string, unknown> = {};
 let gen = 1;
 let shadow = '';
@@ -28,6 +31,8 @@ const ready = new Promise<void>((r) => (resolveReady = r));
 
 const files = [
   { root: 0, path: 'dev/sample.md' },
+  { root: 0, path: 'dev/long.md' },
+  { root: 0, path: 'dev/long-image.svg' },
   { root: 0, path: 'dev/Another Note.md' },
   { root: 0, path: 'dev/notes/Deep Note.md' },
   { root: 0, path: 'media/icons/imark.png' },
@@ -38,30 +43,43 @@ const noteContents: Record<string, string> = {
   'Deep Note': '## Deep Note\n\nA note inside a folder, with a [[sample]] link back.\n',
 };
 
-const config: EditorConfig = {
+let config: EditorConfig = {
+  locale: params.get('lang') ?? 'zh-cn',
   mode: (params.get('mode') as EditorMode) || 'live',
   readableLineWidth: params.get('wide') ? false : true,
+  lineWidth: Number(params.get('width') ?? 0),
   showInlineTitle: true,
-  showHeader: true,
-  fontSize: 0,
+  showHeader: params.get('header') !== '0',
+  fontSize: Number(params.get('font') ?? 0),
+  fontFamily: params.get('family') ?? '',
+  lineHeight: Number(params.get('lh') ?? 0),
   lineNumbers: params.get('lines') === '1',
   spellcheck: false,
   autoPairMarkdown: true,
+  convertPastedHtml: true,
   smartClickLinks: true,
   wideTables: params.get('wide-tables') === '1',
   tableLayout: params.get('table') === 'natural' ? 'natural' : 'fit',
   tabSize: 4,
   insertSpaces: true,
   attachmentLinkStyle: 'markdown',
+  outlineVisible: params.get('outline') !== '0',
+  outlineWidth: 260,
+  diagramSize: (params.get('size') as DiagramSize) || 'medium',
   platform: 'mac',
 };
 
 const BUNDLED = ['Monokai Syntax'];
 
-function themeInfo(name: string | null, mode: 'light' | 'dark' | 'auto' = 'auto'): ThemeInfo {
+let themeName: string | null = params.get('theme');
+let themeMode: ThemeMode = params.get('dark') === '0' ? 'light' : params.get('dark') === '1' ? 'dark' : params.get('dark') === 'auto' ? 'auto' : 'system';
+
+function themeInfo(name: string | null, mode: ThemeMode = themeMode): ThemeInfo {
+  themeName = name;
+  themeMode = mode;
   if (!name) name = BUNDLED[0];
   if (BUNDLED.includes(name)) return { name, kind: 'theme', cssUris: [`/media/themes/${encodeURIComponent(name)}/theme.css`], mode, extraCss: '' };
-  if (name === 'vscode') return { name: 'Follow VS Code', kind: 'vscode', cssUris: ['/media/css/vscode-bridge.css', '/dev/vscode-vars.css'], mode, extraCss: '' };
+  if (name === 'vscode') return { name: 'Follow VS Code', kind: 'vscode', cssUris: ['/media/css/vscode-bridge.css', '/dev/vscode-vars.css'], mode: 'auto', extraCss: '' };
   if (name === 'obsidian') return { name: 'Obsidian', kind: 'obsidian', cssUris: [], mode, extraCss: '' };
   return { name, kind: 'theme', cssUris: [`/themes/${encodeURIComponent(name)}/theme.css`], mode, extraCss: '' };
 }
@@ -71,22 +89,20 @@ function send(msg: HostMessage) {
 }
 
 async function init() {
-  const res = await fetch('/dev/sample.md');
+  const res = await fetch(`/dev/${docName}.md`);
   shadow = await res.text();
-  const theme = params.get('theme');
-  const mode = (params.get('dark') === '0' ? 'light' : params.get('dark') === '1' ? 'dark' : 'auto') as 'light' | 'dark' | 'auto';
   const init: InitMessage = {
     type: 'init',
     text: shadow,
     gen,
-    doc: { fsPath: '/repo/dev/sample.md', title: 'sample', root: 0, path: 'dev/sample.md' },
+    doc: { fsPath: `/repo/dev/${docName}.md`, title: docName, root: 0, path: `dev/${docName}.md` },
     roots: [{ fsPath: '/repo', webviewUri: location.origin }],
     files,
     config,
-    theme: themeInfo(theme, mode),
+    theme: themeInfo(themeName),
   };
   send(init);
-  buildDevBar(theme);
+  buildDevBar(themeName);
   resolveReady();
 }
 
@@ -112,6 +128,16 @@ function handle(msg: WebviewMessage) {
       if (el) el.textContent = `${msg.words}w ${msg.characters}c`;
       break;
     }
+    case 'setSetting':
+      // Store it and answer like the extension does.
+      setTimeout(() => {
+        if (msg.key === 'themeMode') send({ type: 'theme', theme: themeInfo(themeName, msg.value as ThemeMode) });
+        else {
+          config = { ...config, [msg.key]: msg.value };
+          send({ type: 'config', config });
+        }
+      }, 60);
+      break;
     case 'openLink':
     case 'openWikilink':
     case 'searchTag':
@@ -181,7 +207,7 @@ window.__imark = {
   },
   log,
   send,
-  setTheme: (name, mode) => send({ type: 'theme', theme: themeInfo(name, mode) }),
+  setTheme: (name, mode) => send({ type: 'theme', theme: themeInfo(name, mode ?? themeMode) }),
   setMode: (mode) => send({ type: 'setMode', mode }),
   external: (text) => {
     shadow = text;

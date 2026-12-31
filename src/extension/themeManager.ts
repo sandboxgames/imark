@@ -4,6 +4,8 @@ import * as vscode from 'vscode';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import type { ThemeInfo, ThemeMode } from '../shared/protocol';
+import { THEME_MODES } from '../shared/settings';
+import { settingTarget, updateSetting } from './settings';
 import { appearanceMode, copySnippet, copyTheme, findVaultDir, planImport, themeSource, themesIn, type ImportPlan, type ThemeSource } from './themeImport';
 import {
   compareVersions,
@@ -129,6 +131,7 @@ export class ThemeManager implements vscode.Disposable {
     );
   }
 
+  private revision = 0;
   private output: vscode.OutputChannel | undefined;
 
   /** Append a line to the "iMark" output channel (created on first use). */
@@ -362,10 +365,16 @@ export class ThemeManager implements vscode.Disposable {
 
   /** Update a setting where it is currently defined (workspace wins), defaulting to user settings. */
   targetFor(key: string): vscode.ConfigurationTarget {
-    const info = this.config().inspect(key);
-    if (info?.workspaceFolderValue !== undefined) return vscode.ConfigurationTarget.WorkspaceFolder;
-    if (info?.workspaceValue !== undefined) return vscode.ConfigurationTarget.Workspace;
-    return vscode.ConfigurationTarget.Global;
+    return settingTarget('imark.theme', key);
+  }
+
+  /**
+   * Store the light/dark preference. "Follow VS Code" cannot show a fixed variant,
+   * so choosing one while it is active also switches to the built-in theme.
+   */
+  async setMode(mode: ThemeMode): Promise<void> {
+    if (mode !== 'auto' && this.resolve().kind === 'vscode') await this.setTheme(DEFAULT_THEME);
+    await updateSetting('imark.theme', 'mode', mode);
   }
 
   async setTheme(value: string): Promise<void> {
@@ -376,7 +385,8 @@ export class ThemeManager implements vscode.Disposable {
     const cfg = this.config();
     let requested = cfg.get<string>('name', DEFAULT_THEME).trim();
     if (requested === 'auto' || requested === '') requested = DEFAULT_THEME;
-    const mode = cfg.get<ThemeMode>('mode', 'auto');
+    const wanted = cfg.get<ThemeMode>('mode', 'system');
+    let mode: ThemeMode = THEME_MODES.includes(wanted) ? wanted : 'system';
     const accentColor = cfg.get<string>('accentColor', '').trim();
 
     let kind: ResolvedTheme['kind'] = 'vscode';
@@ -420,6 +430,9 @@ export class ThemeManager implements vscode.Disposable {
       if (p && exists(p)) cssPaths.push(p);
     }
 
+    // The colours of "Follow VS Code" come from VS Code, so its light/dark variant has to as well.
+    if (kind === 'vscode') mode = 'auto';
+
     this.watch(cssPaths);
     return { name, kind, cssPaths, mode, accentColor, missing };
   }
@@ -442,7 +455,7 @@ export class ThemeManager implements vscode.Disposable {
     const hsl = resolved.accentColor ? hexToHsl(resolved.accentColor) : null;
     if (hsl) extraCss += `body{--accent-h:${hsl.h};--accent-s:${hsl.s}%;--accent-l:${hsl.l}%;}`;
     const protection = this.config().get<ThemeInfo['protection']>('protection', 'auto');
-    return { name: resolved.name, kind: resolved.kind, cssUris, mode: resolved.mode, extraCss, protection, quietIssues: this.quietIssues(resolved.name) };
+    return { name: resolved.name, kind: resolved.kind, cssUris, mode: resolved.mode, extraCss, protection, quietIssues: this.quietIssues(resolved.name), revision: this.revision };
   }
 
   /** Roots the webview must be allowed to load theme assets from. */
@@ -477,6 +490,7 @@ export class ThemeManager implements vscode.Disposable {
   }
 
   reload() {
+    this.revision++;
     this.emitter.fire();
   }
 

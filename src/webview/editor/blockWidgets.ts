@@ -4,16 +4,32 @@
 import { Decoration, EditorView, type DecorationSet } from '@codemirror/view';
 import { StateField, type EditorState, type Range } from '@codemirror/state';
 import { syntaxTree } from '@codemirror/language';
-import type { SyntaxNode } from '@lezer/common';
+import { Tree, type SyntaxNode, type SyntaxNodeRef } from '@lezer/common';
 import { CalloutWidget, HtmlBlockWidget, MathWidget, MermaidWidget, TableWidget, widgetContext, type TableCellInfo, type TableInfo } from './widgets';
 import { StateEffect } from '@codemirror/state';
-import { mermaidThemeKey } from '../render/mermaid';
 import { livePreviewEnabled, selectionTouches } from './livePreview';
 import { parseTable } from './tableModel';
 import { parseCalloutHeader } from '../render/callouts';
 import { renderMarkdown } from '../render/markdownIt';
 
 const containers = new Set(['Document', 'Blockquote', 'BulletList', 'OrderedList', 'ListItem']);
+/** Blocks that may be shown as widgets. */
+const candidates = new Set(['Table', 'Blockquote', 'BlockMath', 'HTMLBlock', 'ObsidianCommentBlock', 'FencedCode', 'Frontmatter']);
+
+/**
+ * Where those blocks are (the outermost ones). This runs on every key, so the tree is
+ * walked directly: a cursor over all blocks of a long note takes many times longer.
+ */
+function candidateRanges(tree: Tree, offset = 0, out: { from: number; to: number }[] = []): { from: number; to: number }[] {
+  for (let i = 0; i < tree.children.length; i++) {
+    const child = tree.children[i];
+    if (!(child instanceof Tree)) continue;
+    const from = offset + tree.positions[i];
+    if (candidates.has(child.type.name)) out.push({ from, to: from + child.length });
+    else if (child.type.isAnonymous || containers.has(child.type.name)) candidateRanges(child, from, out);
+  }
+  return out;
+}
 
 function tableInfo(state: EditorState, node: SyntaxNode): TableInfo | null {
   const doc = state.doc;
@@ -77,94 +93,100 @@ function build(state: EditorState): BlockWidgets {
     return { from, to };
   };
 
-  tree.iterate({
-    enter(n) {
-      switch (n.name) {
-        case 'Table': {
-          const { from, to } = blockRange(n.node);
-          const info = tableInfo(state, n.node);
-          if (!info) return false;
-          const editable = parseTable(info.source) !== null;
-          // Editable tables stay rendered unless the cursor is strictly inside them (source editing);
-          // nested tables fall back to the old touch semantics.
-          if (editable ? selectionInside(state, from, to) : selectionTouches(state, from, to)) return false;
-          const deco = Decoration.replace({ widget: new TableWidget(info, from), block: true }).range(from, to);
-          decos.push(deco);
-          if (editable) atomic.push(deco);
-          return false;
-        }
-        case 'Blockquote': {
-          const { from, to } = blockRange(n.node);
-          const firstLine = doc.lineAt(n.from).text;
-          const header = parseCalloutHeader(firstLine.replace(/^\s*(?:>\s?)+/, ''));
-          if (!header) return true; // plain quote: descend for nested tables etc.
-          if (selectionTouches(state, from, to)) return true;
-          const startLine = doc.lineAt(n.from);
-          const endLine = doc.lineAt(n.to);
-          const bodyLines: string[] = [];
-          for (let i = startLine.number + 1; i <= endLine.number; i++) {
-            bodyLines.push(doc.line(i).text.replace(/^\s*>\s?/, ''));
-          }
-          decos.push(
-            Decoration.replace({
-              widget: new CalloutWidget(header, bodyLines.join('\n'), doc.sliceString(from, to)),
-              block: true,
-            }).range(from, to),
-          );
-          return false;
-        }
-        case 'BlockMath': {
-          const { from, to } = blockRange(n.node);
-          if (selectionTouches(state, from, to)) return false;
-          const marks = n.node.getChildren('MathMark');
-          const tex = marks.length === 2 ? doc.sliceString(marks[0].to, marks[1].from) : doc.sliceString(n.from + 2, n.to);
-          decos.push(Decoration.replace({ widget: new MathWidget(tex, true, true), block: true }).range(from, to));
-          return false;
-        }
-        case 'HTMLBlock': {
-          const { from, to } = blockRange(n.node);
-          if (selectionTouches(state, from, to)) return false;
-          const html = doc.sliceString(n.from, n.to);
-          if (/^\s*<!--/.test(html)) {
-            decos.push(Decoration.replace({ block: true }).range(from, to));
-          } else {
-            decos.push(Decoration.replace({ widget: new HtmlBlockWidget(html), block: true }).range(from, to));
-          }
-          return false;
-        }
-        case 'ObsidianCommentBlock': {
-          const { from, to } = blockRange(n.node);
-          if (selectionTouches(state, from, to)) return false;
-          decos.push(Decoration.replace({ block: true }).range(from, to));
-          return false;
-        }
-        case 'FencedCode': {
-          const info = n.node.getChild('CodeInfo');
-          const lang = info ? doc.sliceString(info.from, info.to).trim().split(/\s+/)[0].toLowerCase() : '';
-          if (lang !== 'mermaid') return false;
-          const { from, to } = blockRange(n.node);
-          if (selectionTouches(state, from, to)) return false;
-          const marks = n.node.getChildren('CodeMark');
-          const startLine = doc.lineAt(n.from);
-          const codeFrom = Math.min(startLine.to + 1, to);
-          const codeTo = marks.length > 1 ? Math.max(codeFrom, doc.lineAt(marks[1].from).from - 1) : to;
-          const code = doc.sliceString(codeFrom, Math.max(codeFrom, codeTo));
-          decos.push(Decoration.replace({ widget: new MermaidWidget(code, mermaidThemeKey()), block: true }).range(from, to));
-          return false;
-        }
-        case 'Frontmatter': {
-          const { from, to } = blockRange(n.node);
-          // A cursor sitting at the very start of the document should still see the properties widget.
-          if (selectionTouches(state, from + 1, to)) return false;
-          const html = renderMarkdown(doc.sliceString(n.from, n.to) + '\n', { resolver: ctx.resolver, depth: 1 });
-          decos.push(Decoration.replace({ widget: new HtmlBlockWidget(html, 'cm-embed-block imark-frontmatter-widget', 4), block: true }).range(from, to));
-          return false;
-        }
-        default:
-          return containers.has(n.name);
+  const enter = (n: SyntaxNodeRef): boolean => {
+    switch (n.name) {
+      case 'Table': {
+        const { from, to } = blockRange(n.node);
+        const info = tableInfo(state, n.node);
+        if (!info) return false;
+        const editable = parseTable(info.source) !== null;
+        // Editable tables stay rendered unless the cursor is strictly inside them (source editing);
+        // nested tables fall back to the old touch semantics.
+        if (editable ? selectionInside(state, from, to) : selectionTouches(state, from, to)) return false;
+        const deco = Decoration.replace({ widget: new TableWidget(info, from), block: true }).range(from, to);
+        decos.push(deco);
+        if (editable) atomic.push(deco);
+        return false;
       }
-    },
-  });
+      case 'Blockquote': {
+        const { from, to } = blockRange(n.node);
+        const firstLine = doc.lineAt(n.from).text;
+        const header = parseCalloutHeader(firstLine.replace(/^\s*(?:>\s?)+/, ''));
+        if (!header) return true; // plain quote: descend for nested tables etc.
+        if (selectionTouches(state, from, to)) return true;
+        const startLine = doc.lineAt(n.from);
+        const endLine = doc.lineAt(n.to);
+        const bodyLines: string[] = [];
+        for (let i = startLine.number + 1; i <= endLine.number; i++) {
+          bodyLines.push(doc.line(i).text.replace(/^\s*>\s?/, ''));
+        }
+        decos.push(
+          Decoration.replace({
+            widget: new CalloutWidget(header, bodyLines.join('\n'), doc.sliceString(from, to)),
+            block: true,
+          }).range(from, to),
+        );
+        return false;
+      }
+      case 'BlockMath': {
+        const { from, to } = blockRange(n.node);
+        const marks = n.node.getChildren('MathMark');
+        const tex = marks.length === 2 ? doc.sliceString(marks[0].to, marks[1].from) : doc.sliceString(n.from + 2, n.to);
+        if (selectionTouches(state, from, to)) {
+          // Editing: keep the result visible below the source.
+          if (marks.length === 2 && tex.trim()) decos.push(Decoration.widget({ widget: new MathWidget(tex, true, true, true), block: true, side: 1 }).range(to));
+          return false;
+        }
+        decos.push(Decoration.replace({ widget: new MathWidget(tex, true, true), block: true }).range(from, to));
+        return false;
+      }
+      case 'HTMLBlock': {
+        const { from, to } = blockRange(n.node);
+        if (selectionTouches(state, from, to)) return false;
+        const html = doc.sliceString(n.from, n.to);
+        if (/^\s*<!--/.test(html)) {
+          decos.push(Decoration.replace({ block: true }).range(from, to));
+        } else {
+          decos.push(Decoration.replace({ widget: new HtmlBlockWidget(html), block: true }).range(from, to));
+        }
+        return false;
+      }
+      case 'ObsidianCommentBlock': {
+        const { from, to } = blockRange(n.node);
+        if (selectionTouches(state, from, to)) return false;
+        decos.push(Decoration.replace({ block: true }).range(from, to));
+        return false;
+      }
+      case 'FencedCode': {
+        const info = n.node.getChild('CodeInfo');
+        const lang = info ? doc.sliceString(info.from, info.to).trim().split(/\s+/)[0].toLowerCase() : '';
+        if (lang !== 'mermaid') return false;
+        const { from, to } = blockRange(n.node);
+        const marks = n.node.getChildren('CodeMark');
+        const startLine = doc.lineAt(n.from);
+        const codeFrom = Math.min(startLine.to + 1, to);
+        const codeTo = marks.length > 1 ? Math.max(codeFrom, doc.lineAt(marks[1].from).from - 1) : to;
+        const code = doc.sliceString(codeFrom, Math.max(codeFrom, codeTo));
+        if (selectionTouches(state, from, to)) {
+          if (marks.length > 1 && code.trim()) decos.push(Decoration.widget({ widget: new MermaidWidget(code, true), block: true, side: 1 }).range(to));
+          return false;
+        }
+        decos.push(Decoration.replace({ widget: new MermaidWidget(code), block: true }).range(from, to));
+        return false;
+      }
+      case 'Frontmatter': {
+        const { from, to } = blockRange(n.node);
+        // A cursor sitting at the very start of the document should still see the properties widget.
+        if (selectionTouches(state, from + 1, to)) return false;
+        const html = renderMarkdown(doc.sliceString(n.from, n.to) + '\n', { resolver: ctx.resolver, depth: 1 });
+        decos.push(Decoration.replace({ widget: new HtmlBlockWidget(html, 'cm-embed-block imark-frontmatter-widget', 4), block: true }).range(from, to));
+        return false;
+      }
+      default:
+        return containers.has(n.name);
+    }
+  };
+  for (const { from, to } of candidateRanges(tree)) tree.iterate({ from, to, enter });
   return { decos: Decoration.set(decos, true), atomic: Decoration.set(atomic, true) };
 }
 

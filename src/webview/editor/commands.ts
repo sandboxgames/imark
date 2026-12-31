@@ -1,8 +1,9 @@
 // Markdown editing commands (Typora / Obsidian style shortcuts).
 import { EditorSelection, type ChangeSpec, type EditorState, type StateCommand } from '@codemirror/state';
 import { indentLess, indentMore, insertTab } from '@codemirror/commands';
-import { syntaxTree } from '@codemirror/language';
+import { ensureSyntaxTree, syntaxTree } from '@codemirror/language';
 import type { EditorView } from '@codemirror/view';
+import { t } from '../i18n';
 
 type Cmd = (view: EditorView) => boolean;
 
@@ -81,6 +82,7 @@ export const toggleStrikethrough = toggleInline('~~');
 export const toggleHighlight = toggleInline('==');
 export const toggleInlineCode = toggleInline('`');
 export const toggleInlineMath = toggleInline('$');
+export const toggleComment = toggleInline('%%');
 
 function selectedLines(state: EditorState) {
   const lines = new Map<number, { from: number; to: number; text: string }>();
@@ -184,7 +186,8 @@ export const insertLink: StateCommand = ({ state, dispatch }) => {
     const insert = `[${text}]()`;
     return {
       changes: { from: range.from, to: range.to, insert },
-      range: EditorSelection.cursor(range.from + insert.length - 1),
+      // With nothing selected the link text comes first, otherwise the address.
+      range: EditorSelection.cursor(range.from + (text ? insert.length - 1 : 1)),
     };
   });
   dispatch(state.update(changes, { userEvent: 'input.format' }));
@@ -203,17 +206,36 @@ export const insertWikilink: StateCommand = ({ state, dispatch }) => {
   return true;
 };
 
-function insertBlock(template: string, cursorOffset: number): StateCommand {
+interface Block {
+  text: string;
+  /** Position of the cursor in `text`. */
+  cursor: number;
+}
+
+/**
+ * Insert a block of its own, set apart from its surroundings by blank lines (`---`
+ * right below a line of text would turn that line into a heading). The block takes in
+ * the selected text; one that cannot contain text (`wraps` is false) goes below it.
+ */
+function insertBlock(build: (selected: string) => Block, wraps = true): StateCommand {
   return ({ state, dispatch }) => {
+    const { doc } = state;
+    const isText = (n: number) => n >= 1 && n <= doc.lines && doc.line(n).text.trim() !== '';
     const changes = state.changeByRange((range) => {
-      const line = state.doc.lineAt(range.from);
-      const prefix = line.text.trim() === '' ? '' : '\n';
-      const suffix = range.to === state.doc.length || state.doc.lineAt(range.to).text.trim() === '' ? '' : '\n';
-      const insert = prefix + template + suffix;
-      const at = range.from;
+      const from = wraps ? range.from : range.to;
+      const first = doc.lineAt(from);
+      const last = doc.lineAt(range.to);
+      const before = doc.sliceString(first.from, from);
+      const after = doc.sliceString(range.to, last.to);
+      // On an indented empty line (inside a list item) the whole block is indented.
+      const indent = before.trim() ? '' : before;
+      const block = build(doc.sliceString(from, range.to));
+      const cursor = block.cursor + indent.length * (block.text.slice(0, block.cursor).split('\n').length - 1);
+      const prefix = before.trim() ? '\n\n' : isText(first.number - 1) ? `\n${indent}` : '';
+      const suffix = after.trim() ? '\n\n' : isText(last.number + 1) ? '\n' : '';
       return {
-        changes: { from: at, to: range.to, insert },
-        range: EditorSelection.cursor(at + prefix.length + cursorOffset),
+        changes: { from, to: range.to, insert: prefix + block.text.replace(/\n/g, `\n${indent}`) + suffix },
+        range: EditorSelection.cursor(from + prefix.length + cursor),
       };
     });
     dispatch(state.update(changes, { userEvent: 'input.format', scrollIntoView: true }));
@@ -221,11 +243,70 @@ function insertBlock(template: string, cursorOffset: number): StateCommand {
   };
 }
 
-export const insertCodeBlock = insertBlock('```\n\n```', 3);
-export const insertMathBlock = insertBlock('$$\n\n$$', 3);
-export const insertTable = insertBlock('| Column 1 | Column 2 |\n| -------- | -------- |\n|          |          |', 2);
-export const insertHorizontalRule = insertBlock('---', 3);
-export const insertCallout = insertBlock('> [!note] Title\n> ', 19);
+export const insertCodeBlock = insertBlock((selected) => {
+  const longest = Math.max(2, ...(selected.match(/`{3,}/g) ?? []).map((run) => run.length));
+  const fence = '`'.repeat(longest + 1);
+  return { text: `${fence}\n${selected}\n${fence}`, cursor: fence.length };
+});
+export const insertMathBlock = insertBlock((selected) => ({ text: `$$\n${selected}\n$$`, cursor: 3 + selected.length }));
+export const insertCallout = insertBlock((selected) => {
+  const text = `> [!note]\n> ${selected.replace(/\n/g, '\n> ')}`;
+  return { text, cursor: text.length };
+});
+/** The source of an empty table; see `insertTable` in tableNav.ts. */
+export const insertTableSource = insertBlock(() => ({ text: '|     |     |\n| --- | --- |\n|     |     |', cursor: 2 }), false);
+export const insertHorizontalRule = insertBlock(() => ({ text: '---', cursor: 3 }), false);
+export const insertDiagram = insertBlock(() => {
+  const text = `\`\`\`mermaid\nflowchart LR\n  A[${t('block.diagramStart')}] --> B[${t('block.diagramEnd')}]\n\`\`\``;
+  return { text, cursor: text.length - 4 };
+}, false);
+
+/** Insert a numbered footnote: its mark at the cursor, its text at the end of the note. */
+export const insertFootnote: StateCommand = ({ state, dispatch }) => {
+  const { doc } = state;
+  const numbers = [...doc.toString().matchAll(/\[\^(\d+)\]/g)].map((m) => Number(m[1]));
+  const mark = `[^${Math.max(0, ...numbers) + 1}]`;
+  const at = state.selection.main.to;
+  let last = doc.line(doc.lines);
+  while (last.number > 1 && !last.text.trim() && last.from > at) last = doc.line(last.number - 1);
+  const end = Math.max(last.to, at);
+  const note = `${/^\[\^[^\]]+\]:/.test(last.text) ? '\n' : '\n\n'}${mark}: `;
+  dispatch(
+    state.update({
+      changes: [
+        { from: at, insert: mark },
+        { from: end, insert: note },
+      ],
+      selection: { anchor: end + mark.length + note.length },
+      userEvent: 'input.format',
+      scrollIntoView: true,
+    }),
+  );
+  return true;
+};
+
+const formatted = /^(?:Emphasis|StrongEmphasis|Strikethrough|Highlight|InlineCode|ObsidianComment)$/;
+
+/** Remove bold, italic, strikethrough, highlight, code and comment marks from the selection. */
+export const clearFormatting: StateCommand = ({ state, dispatch }) => {
+  const marks = new Map<number, number>();
+  for (const { from, to, empty } of state.selection.ranges) {
+    if (empty) continue;
+    (ensureSyntaxTree(state, to, 100) ?? syntaxTree(state)).iterate({
+      from,
+      to,
+      enter({ name, node }) {
+        if (!formatted.test(name) || node.to <= from || node.from >= to) return;
+        for (const mark of [node.firstChild, node.lastChild]) {
+          if (mark && mark.name.endsWith('Mark')) marks.set(mark.from, mark.to);
+        }
+      },
+    });
+  }
+  if (!marks.size) return false;
+  dispatch(state.update({ changes: [...marks].map(([from, to]) => ({ from, to })), userEvent: 'input.format' }));
+  return true;
+};
 
 function isListLine(state: EditorState, pos: number): boolean {
   return listRe.test(state.doc.lineAt(pos).text);

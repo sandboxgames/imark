@@ -4,6 +4,13 @@ import * as vscode from 'vscode';
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+/** Wait until a condition holds, checking often. */
+async function until(what: string, test: () => boolean, timeout = 10000) {
+  for (const end = Date.now() + timeout; !test(); await wait(50)) assert.ok(Date.now() < end, `timed out waiting for: ${what}`);
+}
+
+const setting = <T>(section: string, key: string) => vscode.workspace.getConfiguration(section).get<T>(key);
+
 suite('iMark extension', () => {
   test('activates and opens a Markdown file in the iMark custom editor', async () => {
     const ext = vscode.extensions.getExtension('PORTWAYLABS.imark');
@@ -40,9 +47,33 @@ suite('iMark extension', () => {
 
   test('commands are registered', async () => {
     const cmds = await vscode.commands.getCommands(true);
-    for (const c of ['imark.openInIMark', 'imark.openSource', 'imark.toggleReadingView', 'imark.toggleSourceMode', 'imark.selectTheme', 'imark.importTheme', 'imark.removeTheme', 'imark.openThemesFolder', 'imark.reloadTheme', 'imark.toggleReadableLineWidth', 'imark.manageThemes', 'imark.browseThemes']) {
+    for (const c of ['imark.openInIMark', 'imark.openSource', 'imark.toggleReadingView', 'imark.toggleSourceMode', 'imark.toggleOutline', 'imark.toggleColorMode', 'imark.selectTheme', 'imark.importTheme', 'imark.removeTheme', 'imark.openThemesFolder', 'imark.reloadTheme', 'imark.toggleReadableLineWidth', 'imark.manageThemes', 'imark.browseThemes']) {
       assert.ok(cmds.includes(c), `${c} should be registered`);
     }
+  });
+
+  test('toggling the outline changes the user setting and back', async () => {
+    assert.strictEqual(setting('imark.outline', 'visible'), true);
+    await vscode.commands.executeCommand('imark.toggleOutline');
+    await until('outline hidden', () => setting('imark.outline', 'visible') === false);
+    await vscode.commands.executeCommand('imark.toggleOutline');
+    await until('outline shown', () => setting('imark.outline', 'visible') === true);
+    // The default is not written to settings.json.
+    assert.strictEqual(vscode.workspace.getConfiguration('imark.outline').inspect('visible')?.globalValue, undefined);
+  });
+
+  test('switching between light and dark does not depend on the VS Code theme', async () => {
+    const mode = () => setting<string>('imark.theme', 'mode');
+    const vscodeTheme = setting('workbench', 'colorTheme');
+    assert.strictEqual(mode(), 'system');
+    await vscode.commands.executeCommand('imark.toggleColorMode');
+    await until('a fixed mode', () => mode() === 'light' || mode() === 'dark');
+    const first = mode();
+    await vscode.commands.executeCommand('imark.toggleColorMode');
+    await until('the other mode', () => mode() !== first);
+    assert.deepStrictEqual([first, mode()].sort(), ['dark', 'light']);
+    assert.strictEqual(setting('workbench', 'colorTheme'), vscodeTheme);
+    await vscode.workspace.getConfiguration('imark.theme').update('mode', undefined, vscode.ConfigurationTarget.Global);
   });
 
   test('theme manager panel opens', async () => {

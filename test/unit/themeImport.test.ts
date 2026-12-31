@@ -50,7 +50,7 @@ describe('planImport', () => {
     expect(themesIn(path.join(root, 'vault', '.obsidian', 'themes')).map((t) => t.name)).toEqual(['Alpha Theme', 'Beta']);
     expect(appearanceMode('obsidian')).toBe('dark');
     expect(appearanceMode('moonstone')).toBe('light');
-    expect(appearanceMode('system')).toBe('auto');
+    expect(appearanceMode('system')).toBe('system');
     expect(appearanceMode(undefined)).toBeNull();
   });
 });

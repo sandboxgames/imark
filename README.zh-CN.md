@@ -1,4 +1,4 @@
-# iMark — Typora / Obsidian 风格的 VS Code 与 Sublime Text Markdown 编辑器
+# iMark — Typora / Obsidian 风格的 VS Code Markdown 编辑器
 
 [English](README.md) | **简体中文**
 
@@ -6,58 +6,69 @@ iMark 把 **Typora / Obsidian 的实时预览（Live Preview）编辑体验**带
 
 ## 特性
 
-- **实时预览编辑**：标题、粗体/斜体/删除线/高亮、行内代码、链接、图片、列表、任务复选框、引用、代码块（语法高亮 + 语言角标）、表格（可视化编辑：区域选择、与电子表格互相复制粘贴、行 / 列手柄）、Callout、KaTeX 数学公式、脚注、`%%注释%%`、YAML 属性。光标离开元素时隐藏 Markdown 标记，进入时显示（与 Obsidian 一致）。
-- **三种模式**：Live Preview / 源码模式 / 阅读视图（`Cmd/Ctrl+E` 切换阅读视图，`Cmd/Ctrl+/` 切换源码模式）。
+- **实时预览编辑**：标题、粗体/斜体/删除线/高亮、行内代码、链接、图片、列表、任务复选框、引用、代码块（语法高亮 + 语言角标）、表格（可视化编辑：区域选择、与电子表格互相复制粘贴、行 / 列手柄）、Callout、KaTeX 数学公式、脚注、`%%注释%%`、YAML 属性。光标离开元素时隐藏 Markdown 标记，进入时显示（与 Obsidian 一致）。标题小节和嵌套列表可以折叠；右键菜单提供格式、段落、插入和折叠。
+- **三种模式**：Live Preview / 源码模式 / 阅读视图（`Cmd/Ctrl+E` 切换阅读视图，`Cmd/Ctrl+/` 切换源码模式）。切换时停留在正在看的位置；阅读视图里可以勾选任务、折叠标题。
+- **亮色 / 暗色**：点击顶栏的太阳 / 月亮按钮随时切换，或在设置 `imark.theme.mode` 中固定，不受 VS Code 主题影响（见[亮色与暗色](#亮色与暗色)）。
+- **大纲**：编辑器右侧的侧边栏列出全部标题，标出正在看的小节，可跳转、筛选、折叠、拖动调整宽度，也可以关闭（见[大纲](#大纲)）。
+- **阅读排版**：顶栏的 **外观** 面板调整字号、行高、行宽和图表大小；中文笔记自动使用更宽松的行高。
 - **Obsidian 语法**：`[[Wikilink|别名]]`、`![[嵌入.png|300]]`、`![[笔记#标题]]`、`#标签`、`==高亮==`、`> [!note]` Callout、`$...$` / `$$...$$` 公式。
 - **Obsidian 社区主题**：**iMark: Manage Themes…** 可浏览、下载安装、更新和清理全部 Obsidian 社区主题；主题防护保证任何主题下排版、表格和菜单都能正常工作（见[主题管理](#主题管理)）。
 - **从 vault 导入主题**：通过 **iMark: Import Obsidian Theme…** 弹窗选择主题目录 / `.obsidian` 目录 / vault 根目录 / `.css` 片段导入，主题文件复制到 iMark 自己的主题库（VS Code 为插件分配的 globalStorage 目录，不占用 `.obsidian/themes`）；导入 vault 时可一键套用其外观配置（当前主题、明暗、强调色、启用的片段）。用 **iMark: Select Theme…** 切换，选择保存在 VS Code 设置 `imark.theme.name` 中；主题文件修改后自动热更新。插件内置 **Monokai Syntax** 主题（作者 lat3ncy，MIT 许可）作为默认主题，另外提供“跟随 VS Code 配色”自适应主题与 Obsidian 默认外观。
-- **Mermaid**：支持 Mermaid 全部图表类型（flowchart、sequence、class、state、ER、gantt、pie、mindmap、timeline、gitGraph、journey、quadrant、xychart、sankey、block、requirement、C4 等，按需懒加载），实时预览与阅读视图均可渲染并跟随明暗主题；**点击图表弹出预览层**，支持滚轮/双击缩放、拖拽平移、1:1 / 适应窗口、复制 SVG，方便查看复杂架构图。
-- **编辑效率**：`[[` 自动补全笔记名；粘贴 / 拖入图片自动保存到附件目录并插入链接；Markdown 符号自动配对；`Cmd+B/I/K`、`Cmd+1~6` 标题、`Cmd+Enter` 切换复选框、`Tab/Shift+Tab` 列表缩进等 Typora 风格快捷键。
+- **Mermaid**：支持 Mermaid 全部图表类型（flowchart、sequence、class、state、ER、gantt、pie、mindmap、timeline、gitGraph、journey、quadrant、xychart、sankey、block、requirement、C4 等，按需懒加载），实时预览与阅读视图均可渲染。图表默认以适中的大小显示，配色取自当前主题；可以单独缩放，点击则全屏查看（见 [Mermaid](#mermaid)）。
+- **编辑效率**：`[[` 自动补全笔记名，`[[笔记#` 补全该笔记的标题；从网页粘贴的内容自动转换为 Markdown，把网址粘贴到选中的文字上会生成链接；粘贴 / 拖入图片自动保存到附件目录并插入链接；Markdown 符号自动配对；`Cmd+B/I/K`、`Cmd+1~6` 标题、`Cmd+Enter` 切换复选框、`Tab/Shift+Tab` 列表缩进等 Typora 风格快捷键。
 - **与 VS Code 深度集成**：作为 `.md` 文件的默认编辑器（可随时 “Reopen With…” 切回文本编辑器），复用 VS Code 的保存 / 撤销 / Git / 多窗格；状态栏显示当前模式与字数。
 
-## 安装与运行
+## 安装
 
-```bash
-npm install
-npm run build
-```
+在 VS Code 的扩展面板中搜索 **iMark** 并安装，然后打开任意 `.md` 文件即可。从源码构建见[开发](#开发)。
 
-- **调试**：在 VS Code 中按 `F5`（Run iMark Extension）。
-- **打包**：`npm run package` 生成 `imark-<version>.vsix`，再执行 `code --install-extension imark-<version>.vsix`。
-- **浏览器开发环境**（不依赖 VS Code，用于调样式）：`npm run serve` 然后打开 <http://localhost:8765/>，右下角可以切换 Obsidian 主题 / 明暗 / 模式。
+## 亮色与暗色
 
-## Sublime Text
+点击编辑器顶栏的太阳 / 月亮按钮（或运行 **iMark: 切换浅色 / 深色**）立即切换，所有打开的 iMark 编辑器一起变化。选择保存在设置 `imark.theme.mode` 中：
 
-iMark 同时提供 **Sublime Text 4 插件包**（build 4050+）。Sublime Text 没有内嵌浏览器，因此插件在 plugin host 内运行一个小型本地服务（仅依赖 Python 标准库，只监听 `127.0.0.1`，并带随机令牌保护），把同一套 iMark 编辑器提供给浏览器，并通过 WebSocket 与 Sublime Text 的 buffer 双向同步。
+| 值 | 外观 |
+| --- | --- |
+| `system`（默认） | 跟随操作系统的浅色 / 深色设置 |
+| `light` / `dark` | 固定亮色 / 暗色，与 VS Code 的主题无关 |
+| `auto` | 跟随 VS Code 的配色主题 |
 
-- **安装**：从 Release 下载 `iMark-<version>.sublime-package`，放入 Sublime Text 的 `Installed Packages` 目录（Preferences → Browse Packages… 的上一级），或在本仓库执行 `npm run build:sublime && npm run sublime:install`，然后重启 Sublime Text。
-- **使用**：打开 Markdown 文件，在命令面板运行 **iMark: Open in iMark**（macOS `Cmd+Alt+M`，Windows / Linux `Ctrl+Alt+M`，也可用右键、标签或侧边栏菜单）。编辑器会在浏览器中打开；两边输入都会实时同步（保留 Sublime Text 撤销历史），浏览器中 `Cmd/Ctrl+S` 在 Sublime Text 中保存，链接与 wikilink 会在 Sublime Text 中打开目标笔记并让标签页跟随跳转，粘贴的图片保存到附件目录。状态栏显示当前模式与字数。
-- **命令**：切换阅读视图 / 源码模式、切换可读行宽、复制编辑器 URL、选择主题…、导入 Obsidian 主题…（主题目录、themes 目录、整个 vault 及其外观设置，或单个 `.css` 片段）、删除主题…、重新加载主题、打开主题目录、停止服务。
-- **设置**（Preferences → Package Settings → iMark → Settings）与 VS Code 设置一一对应，使用点号键名（`theme.name`、`theme.mode`、`theme.snippets`、`theme.accent_color`、`editor.default_mode`、`editor.readable_line_width`、`editor.table_layout`、`attachments.folder` 等），另有 `browser`（`"default"`、`"app"` 以 Chromium 系浏览器的应用窗口打开，或自定义命令如 `["/usr/bin/firefox", "--new-window", "{url}"]`）、`server.port`、`follow_links_in_browser` 与 `debug`。`theme.name: "sublime"` 选择 **Follow Sublime Text**，根据 Sublime Text 配色方案推导编辑器颜色。
-- **主题**保存在 `Packages/User/iMark/themes`（片段在 `Packages/User/iMark/snippets`），编辑后热重载；主题选择保存在 `iMark.sublime-settings`。
-- **Sublime 内预览**（只读，基于 Sublime 的 minihtml 渲染）：**iMark: Toggle Reading Sheet**（`Cmd/Ctrl+Alt+R`）在右侧分栏打开当前笔记的渲染视图，跟随当前 Markdown 文件并随输入刷新。表格降级为对齐的等宽文本，公式与 Mermaid 显示源码并附 *Open in iMark* 提示。Markdown buffer 中图片链接下方直接显示图片、Mermaid 块下方显示提示，悬停 wikilink、图片、链接或脚注引用会弹出预览。设置项：`preview.inline_images`、`preview.block_hints`、`preview.hover_popups`、`preview.max_image_width`、`preview.refresh_delay_ms`、`preview.max_size_kb`、`preview.show_title`。
+主题 `vscode`（跟随 VS Code 配色）直接使用 VS Code 的颜色，因此始终与 VS Code 保持一致。
 
-插件源码位于 `sublime/iMark`（Python）与 `src/sublime/bridge.ts`（替代 VS Code webview API 的浏览器桥接）。`npm run sublime:link` 把源码包软链接到 Sublime Text 的 `Packages` 目录用于开发（配合 `npm run watch` 原地重建编辑器），`npm run test:sublime` 在伪造的 Sublime API 上运行 Python 测试，`npm run sublime:dev` 可在没有 Sublime Text 的情况下运行服务。
+## 大纲
+
+大纲位于编辑器右侧。用顶栏的大纲按钮、大纲自己的关闭按钮或 `Cmd/Ctrl+Shift+O` 显示 / 隐藏。
+
+- 点击标题跳转到对应位置；滚动或移动光标时，正在看的小节保持高亮。
+- 输入文字筛选标题；箭头折叠一个分支，标题栏的按钮折叠或展开全部。
+- 拖动左边缘调整宽度，双击恢复默认。
+- 编辑器较窄时，大纲浮在正文上方，不挤压正文，按 `Esc` 关闭。
 
 ## 配置
 
 | 设置 | 说明 | 默认 |
 | --- | --- | --- |
+| `imark.theme.mode` | 亮色 / 暗色：`system`（跟随操作系统）/ `light` / `dark` / `auto`（跟随 VS Code） | `system` |
 | `imark.theme.name` | `Monokai Syntax`（内置）/ `vscode`（跟随 VS Code 配色）/ `obsidian`（Obsidian 默认外观）/ 已导入主题的 id | `Monokai Syntax` |
 | `imark.theme.path` | 可选的额外主题目录（只读，例如某个 vault 的 `.obsidian/themes`）；导入的主题始终保存在 iMark 自己的主题库 | `""` |
-| `imark.theme.mode` | `auto` / `light` / `dark` | `auto` |
 | `imark.theme.snippets` | 加载的 CSS 片段：已导入到 iMark 片段库的文件名，或绝对路径 | `[]` |
 | `imark.theme.accentColor` | 强调色，如 `#7c3aed` | `""` |
 | `imark.theme.protection` | 防止主题 CSS 破坏排版：`auto`（防护层 + 自动检查与修复）/ `guard` / `off` | `auto` |
 | `imark.editor.defaultMode` | `live` / `source` / `reading` | `live` |
+| `imark.editor.fontSize` | 正文字号（10–32 px），0 使用主题的字号 | `0` |
+| `imark.editor.lineHeight` | 行高，为字号的倍数（1.2–2.6），0 使用主题的行高 | `0` |
+| `imark.editor.fontFamily` | 正文字体（CSS 字体列表），留空使用主题的字体 | `""` |
 | `imark.editor.readableLineWidth` | 限制行宽（Obsidian 的 Readable line length） | `true` |
-| `imark.editor.showInlineTitle` | 在正文顶部显示文件名标题 | `true` |
-| `imark.editor.showHeader` | 显示 Obsidian 风格的视图头部 | `true` |
-| `imark.editor.fontSize` | 字号（px），0 使用主题默认 | `0` |
+| `imark.editor.lineWidth` | 限制行宽时正文栏的宽度（480–1600 px），0 使用主题的宽度 | `0` |
+| `imark.editor.showInlineTitle` | 在正文顶部显示文件名标题；笔记以一级标题开头时不显示 | `true` |
+| `imark.editor.showHeader` | 显示笔记上方的标题栏（亮色 / 暗色、外观、阅读视图、大纲按钮） | `true` |
+| `imark.outline.visible` | 显示右侧大纲 | `true` |
+| `imark.outline.width` | 大纲宽度（180–480 px） | `260` |
+| `imark.diagram.size` | 图表默认大小：`small` / `medium` / `large`（高度约 320 / 480 / 720 px 以内）/ `full`（与正文同宽） | `medium` |
 | `imark.editor.lineNumbers` | 源码模式显示行号 | `false` |
 | `imark.editor.spellcheck` | 启用拼写检查 | `false` |
 | `imark.editor.autoPairMarkdown` | 自动配对 `*` `_` `` ` `` `~` `=` `$` | `true` |
 | `imark.editor.smartClickLinks` | 标记隐藏时单击即可打开链接（`Cmd/Ctrl+点击` 始终可用） | `true` |
+| `imark.editor.convertPastedHtml` | 粘贴网页等富文本时转换为 Markdown（`Cmd/Ctrl+Shift+V` 始终粘贴纯文本） | `true` |
 | `imark.editor.wideTables` | 允许宽表格居中扩展到编辑器宽度；关闭时限制在正文宽度内并横向滚动 | `false` |
 | `imark.editor.tableLayout` | `fit`：占满可用宽度、长单元格折行、实在放不下才滚动；`natural`：不折行、超出即滚动 | `fit` |
 | `imark.attachments.folder` | 粘贴图片的保存目录（相对于笔记） | `assets` |
@@ -104,7 +115,14 @@ Obsidian 主题是为 Obsidian 编写的，其中部分规则会破坏 iMark 的
 
 ## Mermaid
 
-用 ```` ```mermaid ```` 代码块书写图表。光标离开代码块后即渲染为图表；点击图表打开预览弹窗（`Esc` 关闭，`+`/`-`/`0`/`1` 缩放，滚轮缩放，拖拽平移），工具栏可复制 SVG。语法错误时在原位显示错误信息，点击错误信息回到源码。
+用 ```` ```mermaid ```` 代码块书写图表。光标离开代码块后即渲染为图表；编辑源码时，图表在下方同步更新。
+
+- **大小**：图表按原始尺寸显示，不会被放大；太高或太宽时缩小到适中的大小（`imark.diagram.size`，也可在 **外观** 面板中选择），缩到文字难以辨认时改为横向滚动。
+- **单独缩放**：把指针移到图表上，用出现的按钮放大、缩小或恢复，也可以用触控板双指缩放或 `Cmd/Ctrl`+滚轮。
+- **全屏查看**：点击图表。`Esc` 关闭，`+` / `-` / `0` / `1` 或滚轮缩放，拖拽平移，工具栏可复制 SVG。
+- **右键菜单**：全屏查看、编辑源码、复制 SVG、复制源码。
+
+语法错误时在原位显示错误信息，点击错误信息回到源码。
 
 ## 快捷键（编辑器内）
 
@@ -122,8 +140,12 @@ Obsidian 主题是为 Obsidian 编写的，其中部分规则会破坏 iMark 的
 | `Alt+Enter` | 打开光标处链接 |
 | `Cmd/Ctrl+E` | 阅读视图 ⇄ 编辑 |
 | `Cmd/Ctrl+/` | Live Preview ⇄ 源码模式 |
+| `Cmd/Ctrl+Shift+O` | 显示 / 隐藏大纲 |
 | `Tab` / `Shift+Tab` | 列表缩进 / 反缩进 |
-| `Cmd/Ctrl+F` | 查找 / 替换 |
+| `Cmd+Alt+[`（macOS）/ `Ctrl+Shift+[` | 折叠 / 展开光标所在的小节或列表项 |
+| `Cmd/Ctrl+F` | 查找 |
+| `Cmd+Alt+F`（macOS）/ `Ctrl+H` | 替换 |
+| `Cmd/Ctrl+Shift+V` | 粘贴为纯文本 |
 
 ## 工作原理
 
@@ -132,13 +154,20 @@ Webview 中运行 CodeMirror 6，并生成与 Obsidian 相同结构的 DOM（`.m
 ## 开发
 
 ```bash
+npm install
+npm run build
+```
+
+- **调试**：在 VS Code 中按 `F5`（Run iMark Extension）。
+- **打包**：`npm run package` 生成 `imark-<version>.vsix`，再执行 `code --install-extension imark-<version>.vsix`。
+- **浏览器开发环境**（不依赖 VS Code，用于调样式）：`npm run serve` 然后打开 <http://localhost:8765/>，右下角可以切换 Obsidian 主题 / 明暗 / 模式。
+
+```bash
 npm run watch        # 增量构建
 npm run test         # 单元测试（vitest）
 npm run test:vscode  # VS Code 集成测试（下载 VS Code 并运行）
 npm run typecheck
 ```
-
-`npm run test:sublime` 运行 Sublime Text 插件的 Python 测试（基于伪造的 Sublime API）；`npm run sublime:link` 将插件源码软链接到 Sublime Text 的 Packages 目录；`npm run sublime:dev` 在无 Sublime Text 的环境下运行服务。
 
 ## 版本发布
 
@@ -152,8 +181,6 @@ npm run release -- patch --dry-run  # 只做校验、测试和构建，不改任
 ```
 
 脚本会检查工作区与 tag、校验本地化文件、升级 `package.json` / `package-lock.json` 版本号、把“未发布”小节改为 `## <版本> (<日期>)`，依次执行类型检查 → 单元测试 → VS Code 集成测试 → 生产构建，打包出 `release/imark-<版本>.vsix`，然后提交 `chore(release): v<版本>` 并创建附注 tag `v<版本>`。可选参数：`--skip-tests`、`--skip-vscode-tests`、`--skip-changelog`、`--no-git`、`--allow-dirty`、`--out <目录>`、`--push`、`--publish`（需要 `VSCE_PAT`）、`--github-release`（需要 `gh` 命令行）。
-
-发布脚本同时会生成 `release/iMark-<version>.sublime-package`（Sublime Text 插件包，可用 `--skip-sublime` 跳过），并在创建 GitHub Release 时一并附上。
 
 ## License
 

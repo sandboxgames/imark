@@ -20,9 +20,6 @@ body {
   -webkit-font-smoothing: antialiased;
   line-height: var(--line-height-tight);
 }
-body.imark-font-size-override {
-  --font-text-size: var(--imark-font-size-override);
-}
 *,
 *::before,
 *::after {
@@ -258,6 +255,13 @@ body.imark-font-size-override {
   border-radius: var(--radius-xs);
 }
 .markdown-source-view.mod-cm6 .cm-searchMatch.cm-searchMatch-selected {
+  background-color: var(--text-highlight-bg-active);
+}
+/* The same in the reading view. */
+::highlight(imark-match) {
+  background-color: var(--text-highlight-bg);
+}
+::highlight(imark-match-current) {
   background-color: var(--text-highlight-bg-active);
 }
 .markdown-source-view.mod-cm6 .cm-placeholder {
@@ -527,7 +531,7 @@ body.imark-font-size-override {
 .markdown-source-view.mod-cm6 .HyperMD-list-line.imark-list-continuation {
   text-indent: 0;
 }
-.markdown-source-view.mod-cm6 .HyperMD-task-line:not(.imark-list-continuation) {
+.markdown-source-view.mod-cm6 .HyperMD-task-line.imark-ordered-task:not(.imark-list-continuation) {
   padding-inline-start: calc(var(--list-indent) * var(--imark-list-level, 1) + var(--checkbox-size) + 0.5em);
   text-indent: calc((var(--list-indent) * var(--imark-list-level, 1) + var(--checkbox-size) + 0.5em) * -1);
 }
@@ -550,6 +554,13 @@ body.imark-font-size-override {
 .cm-s-obsidian .cm-formatting-list-ol {
   font-variant-numeric: tabular-nums;
 }
+/* Bullets stand as close to the text as in the reading view. */
+.markdown-source-view.mod-cm6.is-live-preview .cm-formatting-list-ul {
+  text-align: end;
+}
+.markdown-source-view.mod-cm6.is-live-preview .cm-formatting-list-ul .list-bullet {
+  margin-inline-end: 3px;
+}
 .cm-s-obsidian .list-bullet {
   position: relative;
   color: transparent;
@@ -566,27 +577,27 @@ body.imark-font-size-override {
   background-color: var(--list-marker-color);
   transform: translate(-50%, -50%) var(--list-bullet-transform);
 }
-.cm-s-obsidian .cm-hmd-list-indent {
+.markdown-source-view.mod-cm6.is-live-preview .cm-hmd-list-indent {
   display: inline-block;
   text-indent: 0;
   white-space: nowrap;
   vertical-align: top;
   height: 1em;
 }
-.cm-s-obsidian .cm-hmd-list-indent .cm-indent {
+.markdown-source-view.mod-cm6.is-live-preview .cm-hmd-list-indent .cm-indent {
   display: inline-block;
   width: var(--list-indent);
-  height: 1.3em;
-  vertical-align: top;
-  position: relative;
 }
-.cm-s-obsidian .cm-hmd-list-indent .cm-indent::before {
-  content: '';
+.markdown-source-view.mod-cm6.is-live-preview .cm-hmd-list-indent.mod-hanging .cm-indent {
+  width: 0;
+}
+.cm-s-obsidian .imark-indent-guide {
   position: absolute;
-  left: calc(var(--list-indent) / 2 - var(--indentation-guide-width) / 2 - 0.5px);
-  top: -0.6em;
-  bottom: -0.6em;
-  border-left: var(--indentation-guide-width) solid var(--indentation-guide-color);
+  top: 0;
+  bottom: 0;
+  inset-inline-start: calc(var(--list-indent) * (var(--imark-level, 0) + 0.5) - var(--indentation-guide-width) / 2);
+  border-inline-start: var(--indentation-guide-width) solid var(--indentation-guide-color);
+  pointer-events: none;
 }
 .markdown-source-view.mod-cm6:not(.is-live-preview) .cm-hmd-list-indent {
   color: var(--text-faint);
@@ -598,6 +609,14 @@ body.imark-font-size-override {
   width: calc(var(--checkbox-size) + 0.5em);
   text-indent: 0;
   vertical-align: baseline;
+}
+.cm-s-obsidian .task-list-label.imark-task-marker {
+  width: auto;
+  min-width: var(--list-indent);
+  text-align: end;
+}
+.cm-s-obsidian .imark-task-marker input[type='checkbox'] {
+  margin-inline: 0 0.45em;
 }
 .cm-s-obsidian .HyperMD-task-line[data-task='x'],
 .cm-s-obsidian .HyperMD-task-line[data-task='X'] {
@@ -683,10 +702,19 @@ input[type='checkbox']:checked::after {
   font-size: var(--code-size);
   line-height: var(--line-height-normal);
   color: var(--code-normal);
-  background-color: var(--code-background);
-  padding-inline: var(--size-4-4);
   white-space: var(--code-white-space);
   tab-size: 4;
+}
+/* The code is inset like in the reading view, also inside lists and quotes. */
+.markdown-source-view.mod-cm6 .HyperMD-codeblock {
+  padding-inline: var(--size-4-4);
+  background-color: var(--code-background);
+}
+.markdown-source-view.mod-cm6 .HyperMD-codeblock.HyperMD-quote {
+  padding-inline-start: calc(var(--size-4-4) * (var(--imark-quote-depth, 1) + 1));
+}
+.markdown-source-view.mod-cm6 .HyperMD-codeblock.HyperMD-list-line {
+  padding-inline-start: calc(var(--list-indent) * var(--imark-list-level, 1) + var(--size-4-4));
 }
 .cm-s-obsidian .HyperMD-codeblock-begin {
   border-top-left-radius: var(--code-radius);
@@ -975,65 +1003,15 @@ hr,
   overflow-wrap: anywhere;
 }
 
-/* ---- Search panel / tooltips ------------------------------------------------------ */
-.cm-s-obsidian .cm-panels {
+/* ---- Panels / tooltips -------------------------------------------------------------- */
+.cm-s-obsidian .cm-panels,
+.imark-find-panel {
   background-color: var(--background-secondary);
   color: var(--text-normal);
   border-bottom: var(--border-width) solid var(--background-modifier-border);
   font-family: var(--font-interface);
   font-size: var(--font-ui-small);
   z-index: var(--layer-popover);
-}
-.cm-s-obsidian .cm-panel.cm-search {
-  padding: var(--size-4-2) var(--size-4-3);
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--size-4-1) var(--size-4-2);
-  align-items: center;
-}
-.cm-s-obsidian .cm-panel.cm-search br {
-  display: none;
-}
-.cm-s-obsidian .cm-panel.cm-search input,
-.cm-s-obsidian .cm-panel.cm-search button,
-.cm-s-obsidian .cm-panel.cm-search label {
-  font-family: var(--font-interface);
-  font-size: var(--font-ui-small);
-  margin: 0;
-}
-.cm-s-obsidian .cm-panel.cm-search input {
-  background-color: var(--background-modifier-form-field);
-  color: var(--text-normal);
-  border: var(--input-border-width) solid var(--background-modifier-border);
-  border-radius: var(--input-radius);
-  padding: var(--size-4-1) var(--size-4-2);
-  height: var(--input-height);
-  outline: none;
-}
-.cm-s-obsidian .cm-panel.cm-search input:focus {
-  border-color: var(--background-modifier-border-focus);
-  box-shadow: 0 0 0 2px hsla(var(--interactive-accent-hsl), 0.2);
-}
-.cm-s-obsidian .cm-panel.cm-search button {
-  background-color: var(--interactive-normal);
-  color: var(--text-normal);
-  border: none;
-  border-radius: var(--radius-s);
-  padding: var(--size-4-1) var(--size-4-2);
-  box-shadow: var(--input-shadow);
-  background-image: none;
-  cursor: var(--cursor);
-}
-.cm-s-obsidian .cm-panel.cm-search button:hover {
-  background-color: var(--interactive-hover);
-}
-.cm-s-obsidian .cm-panel.cm-search [name='close'] {
-  color: var(--text-muted);
-  background: none;
-  box-shadow: none;
-  font-size: var(--font-ui-larger);
-  top: var(--size-4-1);
-  right: var(--size-4-2);
 }
 .cm-s-obsidian .cm-tooltip {
   background-color: var(--background-secondary);
@@ -1073,6 +1051,8 @@ hr,
 
 /* ---- Reading view / rendered Markdown ------------------------------------------------- */
 .markdown-reading-view {
+  display: flex;
+  flex-direction: column;
   height: 100%;
   overflow: hidden;
 }
@@ -1295,6 +1275,18 @@ a.tag:hover {
 }
 .markdown-rendered ol {
   list-style-type: var(--list-numbered-style);
+}
+.markdown-rendered.show-indentation-guide li > :is(ul, ol) {
+  position: relative;
+}
+.markdown-rendered.show-indentation-guide li > :is(ul, ol)::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  inset-inline-start: var(--indentation-guide-reading-indent);
+  border-inline-end: var(--indentation-guide-width) solid var(--indentation-guide-color);
+  pointer-events: none;
 }
 .markdown-rendered li {
   padding-top: var(--list-spacing);
@@ -1534,7 +1526,7 @@ a.tag:hover {
    wrapper scrolls horizontally only when even the editor width is not enough. */
 .markdown-source-view.mod-cm6.is-readable-line-width.imark-wide-tables .cm-table-widget.is-wide > .table-editor,
 .markdown-preview-view.is-readable-line-width.imark-wide-tables .is-wide > .table-wrapper {
-  --imark-wide-limit: calc(100vw - 2 * var(--size-4-8));
+  --imark-wide-limit: calc(var(--imark-view-width, 100vw) - 2 * var(--size-4-8));
   width: min(calc(var(--imark-table-natural-width, 100%) + var(--size-4-6)), var(--imark-wide-limit));
   max-width: var(--imark-wide-limit);
   position: relative;
@@ -1831,26 +1823,6 @@ a.tag:hover {
   max-width: 100%;
   height: auto;
 }
-.mermaid.is-loading::before {
-  content: 'Rendering diagram…';
-  color: var(--text-faint);
-  font-size: var(--font-ui-small);
-  font-family: var(--font-interface);
-}
-.mermaid.mermaid-error {
-  cursor: var(--cursor);
-  text-align: start;
-}
-.mermaid-error-message {
-  margin: 0;
-  padding: var(--size-4-2) var(--size-4-3);
-  border-radius: var(--radius-s);
-  background-color: rgba(var(--color-red-rgb), 0.1);
-  color: var(--text-error);
-  font-family: var(--font-monospace);
-  font-size: var(--font-smaller);
-  white-space: pre-wrap;
-}
 .cm-s-obsidian .cm-embed-block.cm-lang-mermaid {
   padding: var(--size-4-2) 0;
 }
@@ -1893,29 +1865,6 @@ a.tag:hover {
   max-width: none;
   max-height: none;
 }
-.modal-close-button {
-  position: absolute;
-  top: var(--size-4-2);
-  right: var(--size-4-2);
-  width: 28px;
-  height: 28px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: var(--radius-s);
-  color: var(--text-muted);
-  cursor: var(--cursor);
-  z-index: 1;
-}
-.modal-close-button::before {
-  content: '×';
-  font-size: 22px;
-  line-height: 1;
-}
-.modal-close-button:hover {
-  background-color: var(--background-modifier-hover);
-  color: var(--text-normal);
-}
 .modal-header {
   display: flex;
   align-items: center;
@@ -1940,21 +1889,6 @@ a.tag:hover {
   gap: var(--size-2-1);
   -webkit-user-select: none;
   user-select: none;
-}
-.imark-diagram-button {
-  background: none;
-  border: none;
-  box-shadow: none;
-  font-family: var(--font-interface);
-  font-size: var(--font-ui-small);
-  color: var(--text-muted);
-  min-width: 28px;
-  height: 28px;
-  padding: 0 var(--size-4-2);
-}
-.imark-diagram-button .svg-icon {
-  width: var(--icon-s);
-  height: var(--icon-s);
 }
 .imark-diagram-zoom {
   min-width: 3.5em;

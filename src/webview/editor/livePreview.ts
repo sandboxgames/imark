@@ -198,6 +198,8 @@ class Builder {
     this.line(line.from, `HyperMD-header HyperMD-header-${level}`);
     const active = !this.live || this.active(line.from, line.to);
     let first = true;
+    // The marks get their own spans: nested in the text's span their font size would add up.
+    let { from, to } = node;
     for (let c = node.firstChild; c; c = c.nextSibling) {
       if (c.name !== 'HeaderMark') continue;
       if (!active) {
@@ -207,10 +209,12 @@ class Builder {
         this.hideRange(before, after);
       } else {
         this.add(c.from, c.to, mark(`cm-formatting cm-formatting-header cm-formatting-header-${level} cm-header cm-header-${level}`));
+        if (first) from = c.to;
+        else to = c.from;
       }
       first = false;
     }
-    this.add(node.from, node.to, mark(`cm-header cm-header-${level}`));
+    if (to > from) this.add(from, to, mark(`cm-header cm-header-${level}`));
     return true; // descend for inline formatting
   }
 
@@ -418,6 +422,7 @@ class Builder {
     let cls = `HyperMD-list-line HyperMD-list-line-${depth}`;
     if (taskChar !== null) {
       cls += ' HyperMD-task-line';
+      if (ordered) cls += ' imark-ordered-task';
       attrs['data-task'] = taskChar.trim();
     }
     this.line(line.from, cls, attrs);
@@ -428,8 +433,14 @@ class Builder {
         else this.add(line.from, markNode.from, mark(`cm-hmd-list-indent cm-hmd-list-indent-${depth - 1}`));
       }
       const markEnd = this.text(markNode.to, markNode.to + 1) === ' ' ? markNode.to + 1 : markNode.to;
-      this.add(markNode.from, markEnd, mark(`cm-formatting cm-formatting-list cm-formatting-list-${ordered ? 'ol' : 'ul'} cm-list-${depth}`));
-      if (!ordered && this.live) this.add(markNode.from, markNode.to, mark('list-bullet'));
+      if (taskMark && this.taskCheckbox(node)) {
+        // The checkbox stands in for the bullet.
+        this.replace(ordered ? taskMark.from : markNode.from, this.taskEnd(taskMark), new CheckboxWidget(taskChar!, !ordered));
+      }
+      if (!taskMark || ordered || !this.taskCheckbox(node)) {
+        this.add(markNode.from, markEnd, mark(`cm-formatting cm-formatting-list cm-formatting-list-${ordered ? 'ol' : 'ul'} cm-list-${depth}`));
+        if (!ordered && this.live) this.add(markNode.from, markNode.to, mark('list-bullet'));
+      }
     }
     this.listItems.push({ node, depth });
     this.itemFirstLines.add(line.from);
@@ -455,21 +466,27 @@ class Builder {
       if (isCode || !this.live) continue;
       const text = this.doc.lineAt(from).text;
       const ws = /^\s+/.exec(text)?.[0].length ?? 0;
-      if (ws > 0) this.replace(from, from + ws, new IndentWidget(depth));
+      if (ws > 0) this.replace(from, from + ws, new IndentWidget(depth - 1, true));
     }
   }
 
   task(node: SyntaxNode): boolean {
     const markNode = node.getChild('TaskMarker');
-    if (!markNode) return true;
-    const ch = this.text(markNode.from + 1, markNode.to - 1);
-    if (this.live) {
-      const end = this.text(markNode.to, markNode.to + 1) === ' ' ? markNode.to + 1 : markNode.to;
-      this.replace(markNode.from, end, new CheckboxWidget(ch));
-    } else {
-      this.add(markNode.from, markNode.to, mark('cm-formatting cm-formatting-task cm-meta'));
-    }
+    if (markNode && !this.taskCheckbox(node.parent!)) this.add(markNode.from, markNode.to, mark('cm-formatting cm-formatting-task cm-meta'));
     return true;
+  }
+
+  taskEnd(taskMark: SyntaxNode): number {
+    return this.text(taskMark.to, taskMark.to + 1) === ' ' ? taskMark.to + 1 : taskMark.to;
+  }
+
+  /** Tasks show a checkbox unless the cursor is in the characters it stands for. */
+  taskCheckbox(item: SyntaxNode): boolean {
+    const taskMark = item.getChild('Task')?.getChild('TaskMarker');
+    if (!this.live || !taskMark) return false;
+    const from = item.parent?.name === 'OrderedList' ? taskMark.from : item.from;
+    const to = this.taskEnd(taskMark);
+    return !this.state.selection.ranges.some((r) => r.from < to && r.to >= from);
   }
 
   fencedCode(node: SyntaxNode): boolean {
@@ -499,6 +516,7 @@ class Builder {
       const codeTo = closed ? this.doc.lineAt(marks[1].from).from - 1 : node.to;
       this.widget(startLine.to, new FlairWidget(lang, () => this.doc.sliceString(codeFrom, Math.max(codeFrom, codeTo))), 1);
     }
+    for (const q of node.getChildren('QuoteMark')) this.quoteMark(q);
     const codeStart = startLine.to;
     const codeEnd = closed ? this.doc.lineAt(marks[1].from).from : node.to;
     if (codeEnd > codeStart) {

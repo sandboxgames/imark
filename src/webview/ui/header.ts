@@ -1,124 +1,76 @@
-// Obsidian-style view header with the mode toggle and an actions menu.
+// Bar above the note: centred title and the view buttons. The menu and the
+// appearance panel are opened by the app (see main.ts), which knows the state.
 import type { EditorMode } from '../../shared/protocol';
-import { svgIconElement } from '../render/icons';
+import { t } from '../i18n';
+import { h, iconButton } from './dom';
+import { shortcutLabel } from './menu';
 
-export type MenuAction = 'toggleSource' | 'toggleReadable' | 'openSource' | 'selectTheme' | 'manageThemes';
-
-export interface HeaderOptions {
+export interface HeaderState {
   title: string;
   mode: EditorMode;
-  readable: boolean;
+  dark: boolean;
+  outline: boolean;
+}
+
+export interface HeaderOptions extends HeaderState {
+  onToggleColor(): void;
+  onAppearance(anchor: HTMLElement, viaKeyboard: boolean): void;
   onToggleReading(): void;
-  onMenu(action: MenuAction): void;
+  onToggleOutline(): void;
+  onMenu(anchor: HTMLElement): void;
 }
 
 export interface HeaderHandle {
   el: HTMLElement;
-  update(state: { title?: string; mode?: EditorMode; readable?: boolean }): void;
+  update(state: Partial<HeaderState>): void;
+  /** False when the bar is too narrow for the light/dark and appearance buttons (the menu has them then). */
+  showsLookButtons(): boolean;
+  /** Button the appearance panel is attached to. */
+  lookAnchor(): HTMLElement;
 }
 
 export function createHeader(opts: HeaderOptions): HeaderHandle {
-  let { title, mode, readable } = opts;
-  const el = document.createElement('div');
-  el.className = 'view-header';
-
-  const titleContainer = document.createElement('div');
-  titleContainer.className = 'view-header-title-container mod-at-start mod-at-end';
-  const titleEl = document.createElement('div');
-  titleEl.className = 'view-header-title';
-  titleEl.textContent = title;
-  titleContainer.appendChild(titleEl);
-
-  const actions = document.createElement('div');
-  actions.className = 'view-actions';
-
-  const modeBtn = document.createElement('a');
-  modeBtn.className = 'clickable-icon view-action mod-mode';
-  modeBtn.addEventListener('mousedown', (e) => e.preventDefault());
-  modeBtn.addEventListener('click', () => opts.onToggleReading());
-
-  const moreBtn = document.createElement('a');
-  moreBtn.className = 'clickable-icon view-action';
-  moreBtn.setAttribute('aria-label', 'More options');
-  moreBtn.appendChild(svgIconElement('more-vertical'));
-  moreBtn.addEventListener('mousedown', (e) => e.preventDefault());
-  moreBtn.addEventListener('click', (e) => {
-    e.stopPropagation();
-    openMenu();
+  const state: HeaderState = { title: opts.title, mode: opts.mode, dark: opts.dark, outline: opts.outline };
+  const titleEl = h('div', 'view-header-title');
+  const color = iconButton({ icon: 'sun', label: '', cls: 'view-action imark-look-action', onClick: () => opts.onToggleColor() });
+  const look = iconButton({
+    icon: 'type',
+    label: t('header.appearance'),
+    cls: 'view-action imark-look-action',
+    onClick: (e) => opts.onAppearance(look.el, e instanceof KeyboardEvent),
   });
+  look.el.setAttribute('aria-haspopup', 'dialog');
+  const mode = iconButton({ icon: 'book-open', label: '', cls: 'view-action mod-mode', onClick: () => opts.onToggleReading() });
+  const outline = iconButton({ icon: 'list-tree', label: '', cls: 'view-action imark-outline-action', onClick: () => opts.onToggleOutline() });
+  const more = iconButton({ icon: 'more-vertical', label: t('header.more'), cls: 'view-action', onClick: () => opts.onMenu(more.el) });
+  more.el.setAttribute('aria-haspopup', 'menu');
 
-  actions.append(modeBtn, moreBtn);
-  el.append(titleContainer, actions);
+  const el = h(
+    'div',
+    'view-header',
+    h('div', 'view-header-left'),
+    h('div', 'view-header-title-container mod-at-start mod-at-end', titleEl),
+    h('div', 'view-actions', color.el, look.el, mode.el, outline.el, more.el),
+  );
 
-  let menu: HTMLElement | null = null;
-  const closeMenu = () => {
-    menu?.remove();
-    menu = null;
-    document.removeEventListener('mousedown', onDocDown, true);
+  const render = () => {
+    titleEl.textContent = state.title;
+    titleEl.title = state.title;
+    // The icon shows what a click switches to, like the reading / edit button.
+    color.set({ icon: state.dark ? 'sun' : 'moon', label: t(state.dark ? 'header.toLight' : 'header.toDark') });
+    const reading = state.mode === 'reading';
+    mode.set({ icon: reading ? 'edit' : 'book-open', label: `${t(reading ? 'header.edit' : 'header.read')} (${shortcutLabel('Mod-e')})` });
+    outline.set({ label: `${t(state.outline ? 'header.hideOutline' : 'header.showOutline')} (${shortcutLabel('Mod-Shift-o')})`, pressed: state.outline });
   };
-  const onDocDown = (e: MouseEvent) => {
-    if (menu && !menu.contains(e.target as Node)) closeMenu();
-  };
-  const item = (icon: string, label: string, action: MenuAction | (() => void)) => {
-    const it = document.createElement('div');
-    it.className = 'menu-item tappable';
-    const ic = document.createElement('div');
-    ic.className = 'menu-item-icon';
-    ic.appendChild(svgIconElement(icon));
-    const tt = document.createElement('div');
-    tt.className = 'menu-item-title';
-    tt.textContent = label;
-    it.append(ic, tt);
-    it.addEventListener('click', () => {
-      closeMenu();
-      if (typeof action === 'function') action();
-      else opts.onMenu(action);
-    });
-    return it;
-  };
-  const sep = () => {
-    const s = document.createElement('div');
-    s.className = 'menu-separator';
-    return s;
-  };
-  function openMenu() {
-    if (menu) return closeMenu();
-    menu = document.createElement('div');
-    menu.className = 'menu imark-menu';
-    menu.append(
-      item(mode === 'source' ? 'edit' : 'code', mode === 'source' ? 'Live preview' : 'Source mode', 'toggleSource'),
-      item(mode === 'reading' ? 'edit' : 'book-open', mode === 'reading' ? 'Edit note' : 'Reading view', () => opts.onToggleReading()),
-      sep(),
-      item('text-cursor-input', readable ? 'Disable readable line width' : 'Readable line width', 'toggleReadable'),
-      item('palette', 'Select theme…', 'selectTheme'),
-      item('table', 'Manage themes…', 'manageThemes'),
-      sep(),
-      item('file-text', 'Open in text editor', 'openSource'),
-    );
-    document.body.appendChild(menu);
-    const r = moreBtn.getBoundingClientRect();
-    menu.style.top = `${r.bottom + 4}px`;
-    menu.style.right = `${Math.max(8, window.innerWidth - r.right)}px`;
-    setTimeout(() => document.addEventListener('mousedown', onDocDown, true));
-  }
-
-  function render() {
-    titleEl.textContent = title;
-    modeBtn.replaceChildren(svgIconElement(mode === 'reading' ? 'edit' : 'book-open'));
-    modeBtn.setAttribute(
-      'aria-label',
-      mode === 'reading' ? 'Current view: reading\nClick to edit' : `Current view: ${mode === 'source' ? 'source' : 'editing'}\nClick to read`,
-    );
-  }
   render();
 
   return {
     el,
-    update(s) {
-      if (s.title !== undefined) title = s.title;
-      if (s.mode !== undefined) mode = s.mode;
-      if (s.readable !== undefined) readable = s.readable;
+    update(next) {
+      Object.assign(state, next);
       render();
     },
+    showsLookButtons: () => getComputedStyle(look.el).display !== 'none',
+    lookAnchor: () => (getComputedStyle(look.el).display !== 'none' ? look.el : more.el),
   };
 }

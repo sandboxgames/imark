@@ -6,7 +6,6 @@ import {
   insertHorizontalRule,
   insertLink,
   insertMathBlock,
-  insertTable,
   insertWikilink,
   setHeading,
   smartIndent,
@@ -22,6 +21,7 @@ import {
   toggleStrikethrough,
   toggleTaskList,
 } from './commands';
+import { insertTable } from './tableNav';
 
 export interface KeymapActions {
   toggleReading(): void;
