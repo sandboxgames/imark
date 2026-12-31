@@ -16,5 +16,3 @@ test/**
 tsconfig.json
 vitest.config.*
 vitest.config.ts
-sublime/**
-dist/sublime/**
